@@ -1,0 +1,62 @@
+import { StudioTheme } from "../theme/tokens.slint";
+
+export component MenuBar inherits Rectangle {
+    in property <string> active-file: "untitled.slint";
+    in-out property <int> open-menu: -1; 
+
+    callback menu-action(string);
+
+    height: 26px;
+    vertical-stretch: 0;
+    background: StudioTheme.bg-menubar;
+
+    HorizontalLayout {
+        padding-left: StudioTheme.spacing-sm;
+        padding-right: StudioTheme.spacing-sm;
+        alignment: space-between;
+
+        HorizontalLayout {
+            spacing: 2px;
+            alignment: start;
+
+            for item[idx] in ["File", "Edit", "View", "Tools", "Help"] : Rectangle {
+                height: 22px;
+                y: 2px;
+                border-radius: StudioTheme.radius-sm;
+                background: root.open-menu == idx ? StudioTheme.bg-active :
+                            m-touch.has-hover ? StudioTheme.bg-hover : transparent;
+
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    Text {
+                        text: item;
+                        color: StudioTheme.text-primary;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                    }
+                }
+
+                m-touch := TouchArea {
+                    clicked => {
+                        root.open-menu = (root.open-menu == idx) ? -1 : idx;
+                    }
+                }
+            }
+        }
+
+        Text {
+            text: "slint-designer  —  " + root.active-file;
+            color: StudioTheme.text-secondary;
+            font-size: 11px;
+            vertical-alignment: center;
+        }
+    }
+
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        width: 100%;
+        background: StudioTheme.border-hairline;
+    }
+}

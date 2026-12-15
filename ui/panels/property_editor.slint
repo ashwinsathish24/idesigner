@@ -1,0 +1,433 @@
+import { ListView, LineEdit, ComboBox } from "std-widgets.slint";
+import { StudioTheme } from "../theme/tokens.slint";
+
+export struct PropertyRow {
+    name: string,
+    value: string,
+    unit: string,
+    category: string,
+    kind: string,       
+    options: [string],
+    hint: string,
+    is-header: bool,
+}
+
+export component PropertyEditor inherits Rectangle {
+    in property <[PropertyRow]> rows: [];
+    in property <bool> read-only-lock: false;
+    in property <[string]> object-modes: [];
+    in-out property <string> active-mode: "Default";
+    in-out property <string> active-hint: "Hover or edit a property to see acceptable values";
+
+    callback property-edited(string, string);
+    callback add-object-mode(string);
+    callback delete-object-mode(string);
+    callback object-mode-selected(string);
+    callback add-touch-area();
+    callback open-menubar-builder();
+    callback open-resource-chooser(string);
+
+    property <bool> adding-mode: false;
+    property <string> new-mode-name: "";
+    property <string> pending-prop: "";
+    property <string> pending-val: "";
+
+    debounce-timer := Timer {
+        interval: 400ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            if (root.pending-prop != "") {
+                root.property-edited(root.pending-prop, root.pending-val);
+                root.pending-prop = "";
+            }
+        }
+    }
+
+    background: StudioTheme.bg-panel;
+
+    VerticalLayout {
+        spacing: 0px;
+
+        
+        Rectangle {
+            visible: !root.read-only-lock;
+            height: root.read-only-lock ? 0px : (root.adding-mode ? 54px : 28px);
+            vertical-stretch: 0;
+            background: StudioTheme.bg-surface;
+
+            VerticalLayout {
+                padding-left: 8px;
+                padding-right: 6px;
+                padding-top: 3px;
+                padding-bottom: 3px;
+                spacing: 4px;
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    height: 22px;
+
+                    Text {
+                        width: 72px;
+                        text: "Object Mode";
+                        color: StudioTheme.text-secondary;
+                        font-size: 10px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+
+                    if root.object-modes.length > 0 : ComboBox {
+                        horizontal-stretch: 1;
+                        height: 22px;
+                        model: root.object-modes;
+                        current-value <=> root.active-mode;
+                        selected(val) => { root.object-mode-selected(val); }
+                    }
+
+                    if root.object-modes.length == 0 : Text {
+                        horizontal-stretch: 1;
+                        text: "Default (no modes)";
+                        color: StudioTheme.text-muted;
+                        font-size: 10px;
+                        vertical-alignment: center;
+                    }
+
+                    if root.object-modes.length > 0 && root.active-mode != "Default" : Rectangle {
+                        width: 24px;
+                        height: 20px;
+                        y: 1px;
+                        border-radius: 3px;
+                        background: del-mode-t.has-hover ? #EF444466 : StudioTheme.bg-priority;
+                        border-width: 1px;
+                        border-color: StudioTheme.border-hairline;
+
+                        Image {
+                            width: 12px;
+                            height: 12px;
+                            x: 6px;
+                            y: 4px;
+                            source: @image-url("../../assets/icons/x.svg");
+                            colorize: StudioTheme.text-primary;
+                        }
+                        del-mode-t := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.delete-object-mode(root.active-mode); }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 24px;
+                        height: 20px;
+                        y: 1px;
+                        border-radius: 3px;
+                        background: add-mode-t.has-hover ? StudioTheme.bg-priority-hover : StudioTheme.bg-priority;
+                        border-width: 1px;
+                        border-color: StudioTheme.border-hairline;
+
+                        Image {
+                            width: 12px;
+                            height: 12px;
+                            x: 6px;
+                            y: 4px;
+                            source: @image-url("../../assets/icons/plus.svg");
+                            colorize: StudioTheme.text-primary;
+                        }
+                        add-mode-t := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.new-mode-name = "";
+                                root.adding-mode = !root.adding-mode;
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 48px;
+                        height: 20px;
+                        y: 1px;
+                        border-radius: 3px;
+                        background: add-touch-t.has-hover ? StudioTheme.bg-priority-hover : StudioTheme.bg-priority;
+                        border-width: 1px;
+                        border-color: StudioTheme.border-hairline;
+
+                        Text {
+                            text: "+ Touch";
+                            color: StudioTheme.text-primary;
+                            font-size: 9px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        add-touch-t := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.add-touch-area(); }
+                        }
+                    }
+                }
+
+                if root.adding-mode : HorizontalLayout {
+                    spacing: 4px;
+                    height: 22px;
+
+                    LineEdit {
+                        horizontal-stretch: 1;
+                        height: 22px;
+                        font-size: 11px;
+                        placeholder-text: "Mode name (e.g. active, expanded)...";
+                        text <=> root.new-mode-name;
+                        accepted(val) => {
+                            root.add-object-mode(val);
+                            root.adding-mode = false;
+                        }
+                    }
+
+                    Rectangle {
+                        width: 44px;
+                        height: 22px;
+                        border-radius: 3px;
+                        background: #3B82F6;
+                        Text {
+                            text: "Add";
+                            color: #FFFFFF;
+                            font-size: 10px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.add-object-mode(root.new-mode-name);
+                                root.adding-mode = false;
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                width: 100%;
+                background: StudioTheme.border-hairline;
+            }
+        }
+
+        ListView {
+            vertical-stretch: 1;
+            enabled: !root.read-only-lock;
+
+            for row in root.rows : Rectangle {
+                height: row.is-header ? 26px : 34px;
+                background: row.is-header ? StudioTheme.bg-surface : StudioTheme.bg-panel;
+
+                TouchArea {
+                    moved => {
+                        if (!row.is-header && row.hint != "") {
+                            root.active-hint = row.name + ": " + row.hint;
+                        }
+                    }
+                }
+
+                if row.is-header : HorizontalLayout {
+                    padding-left: 8px;
+                    Text {
+                        text: row.category;
+                        color: StudioTheme.text-secondary;
+                        font-size: 10px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                }
+
+                if !row.is-header : HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    padding-top: 5px;
+                    padding-bottom: 5px;
+                    spacing: 8px;
+
+                    Text {
+                        width: 110px;
+                        height: 24px;
+                        text: row.name;
+                        color: StudioTheme.text-primary;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    if row.kind == "bool" || row.kind == "enum" : ComboBox {
+                        horizontal-stretch: 1;
+                        height: 24px;
+                        model: row.options;
+                        current-value: row.value;
+                        selected(val) => { root.property-edited(row.name, val); }
+                    }
+
+                    if row.kind == "color" : HorizontalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 6px;
+                        ComboBox {
+                            horizontal-stretch: 1;
+                            height: 24px;
+                            model: row.options;
+                            current-value: row.value;
+                            selected(val) => { root.property-edited(row.name, val); }
+                        }
+                    }
+
+                    if row.kind == "csv" : LineEdit {
+                        horizontal-stretch: 1;
+                        height: 24px;
+                        font-size: 11px;
+                        text: row.value;
+                        placeholder-text: "Opt 1, Opt 2, Opt 3";
+                        edited(val) => {
+                            root.pending-prop = row.name;
+                            root.pending-val = val;
+                            debounce-timer.running = false;
+                            debounce-timer.running = true;
+                        }
+                        accepted(val) => {
+                            debounce-timer.running = false;
+                            root.pending-prop = "";
+                            root.property-edited(row.name, val);
+                        }
+                    }
+
+                    if row.kind == "action" : Rectangle {
+                        horizontal-stretch: 1;
+                        height: 24px;
+                        border-radius: 3px;
+                        background: act-t.has-hover ? StudioTheme.bg-priority-hover : StudioTheme.bg-priority;
+                        border-width: 1px;
+                        border-color: StudioTheme.border-hairline;
+
+                        Text {
+                            text: row.value;
+                            color: StudioTheme.text-primary;
+                            font-size: 11px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        act-t := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.open-menubar-builder(); }
+                        }
+                    }
+
+                    if row.kind == "resource" : HorizontalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 6px;
+
+                        LineEdit {
+                            horizontal-stretch: 1;
+                            height: 24px;
+                            font-size: 11px;
+                            text: row.value;
+                            placeholder-text: row.hint;
+                            edited(val) => {
+                                root.pending-prop = row.name;
+                                root.pending-val = val;
+                                debounce-timer.running = false;
+                                debounce-timer.running = true;
+                            }
+                            accepted(val) => {
+                                debounce-timer.running = false;
+                                root.pending-prop = "";
+                                root.property-edited(row.name, val);
+                            }
+                        }
+
+                        Rectangle {
+                            width: 58px;
+                            height: 24px;
+                            border-radius: 3px;
+                            background: res-t.has-hover ? StudioTheme.bg-priority-hover : StudioTheme.bg-priority;
+                            border-width: 1px;
+                            border-color: StudioTheme.border-hairline;
+
+                            Text {
+                                text: "Select...";
+                                color: StudioTheme.text-primary;
+                                font-size: 10px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            res-t := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.open-resource-chooser(row.name); }
+                            }
+                        }
+                    }
+
+                    if row.kind != "bool" && row.kind != "enum" && row.kind != "color" && row.kind != "csv" && row.kind != "action" && row.kind != "resource" : HorizontalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 6px;
+
+                        LineEdit {
+                            horizontal-stretch: 1;
+                            height: 24px;
+                            font-size: 11px;
+                            text: row.value;
+                            placeholder-text: row.hint;
+                            edited(val) => {
+                                root.pending-prop = row.name;
+                                root.pending-val = val;
+                                debounce-timer.running = false;
+                                debounce-timer.running = true;
+                            }
+                            accepted(val) => {
+                                debounce-timer.running = false;
+                                root.pending-prop = "";
+                                root.property-edited(row.name, val);
+                            }
+                        }
+
+                        if row.unit != "" : Rectangle {
+                            width: 32px;
+                            height: 24px;
+                            border-radius: 3px;
+                            background: StudioTheme.bg-surface;
+                            border-width: 1px;
+                            border-color: StudioTheme.border-hairline;
+
+                            Text {
+                                text: row.unit;
+                                color: StudioTheme.text-secondary;
+                                font-size: 10px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    y: parent.height - 1px;
+                    height: 1px;
+                    width: 100%;
+                    background: StudioTheme.border-hairline;
+                }
+            }
+        }
+
+        
+        Rectangle {
+            height: 20px;
+            vertical-stretch: 0;
+            background: StudioTheme.bg-surface;
+
+            Text {
+                x: 8px;
+                text: root.active-hint;
+                color: StudioTheme.text-secondary;
+                font-size: 10px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+}

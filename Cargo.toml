@@ -1,0 +1,20 @@
+[package]
+name = "slint-designer"
+version = "0.1.0"
+edition = "2024"
+description = "A Rust-native WYSIWYG visual UI designer for Slint"
+
+[dependencies]
+slint = "1.9"
+slint-interpreter = { version = "1.9", features = ["internal", "internal-highlight"] }
+i-slint-compiler = "1.19"
+i-slint-core = "1.19"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "process", "io-util", "time", "macros"] }
+flume = "0.11"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[build-dependencies]
+slint-build = "1.9"

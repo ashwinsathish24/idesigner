@@ -1,0 +1,17 @@
+import { TextEdit } from "std-widgets.slint";
+import { StudioTheme } from "../theme/tokens.slint";
+
+export component CodeEditor inherits Rectangle {
+    in-out property <string> source-text: "";
+    callback source-edited(string);
+
+    background: StudioTheme.bg-surface;
+
+    TextEdit {
+        width: 100%;
+        height: 100%;
+        font-size: 12px;
+        text <=> root.source-text;
+        edited(val) => { root.source-edited(val); }
+    }
+}

@@ -1,0 +1,1513 @@
+import { Palette } from "std-widgets.slint";
+import { StudioTheme } from "theme/tokens.slint";
+import { IconButton } from "components/icon_button.slint";
+import { DockPanel } from "components/dock_panel.slint";
+import { FloatingPanel } from "components/floating_panel.slint";
+import { StartScreen } from "dialogs/start_screen.slint";
+import { PanelSlotContent } from "components/panel_slot.slint";
+
+export { FloatingPanel, StartScreen, StudioTheme }
+
+export struct DockGroup {
+    tabs: [string],
+    active-tab: int,
+    strip: int,
+}
+import { PaletteEditorDialog, PaletteRoleRow } from "dialogs/palette_editor.slint";
+import { ResourceChooserDialog } from "dialogs/resource_chooser.slint";
+import { MenuBarBuilderDialog, MenuTreeItem } from "dialogs/menubar_builder.slint";
+import { WidgetBox, WidgetEntry } from "panels/widget_box.slint";
+import { ResourceBrowser, AssetItem } from "panels/resource_browser.slint";
+import { ObjectInspector, TreeNodeItem } from "panels/object_inspector.slint";
+import { PropertyEditor, PropertyRow } from "panels/property_editor.slint";
+import { CodeEditor } from "panels/code_editor.slint";
+import { DiagnosticsPanel, DiagnosticItem } from "panels/diagnostics_panel.slint";
+import { SlotConnectionRow } from "panels/slots_states_panel.slint";
+import { FormEditor, CanvasElement } from "canvas/form_editor.slint";
+
+export component MainWindow inherits Window {
+    title: "slint-designer";
+    preferred-width: 1440px;
+    preferred-height: 900px;
+    min-width: 960px;
+    min-height: 600px;
+    background: StudioTheme.bg-canvas;
+
+    
+    in-out property <string> status-text: "Ready";
+    in-out property <string> lsp-status: "LSP: Ready";
+    in-out property <string> active-file: "untitled.slint";
+    in-out property <string> selection-breadcrumb: "AppWindow";
+    in-out property <int> cursor-x: 0;
+    in-out property <int> cursor-y: 0;
+    in-out property <int> zoom-percent: 100;
+    in-out property <bool> snap-to-grid: true;
+    in-out property <bool> can-undo: false;
+    in-out property <bool> can-redo: false;
+    forward-focus: main-focus;
+
+    
+    in-out property <length> left-dock-width: 260px;
+    in-out property <length> right-dock-width: 300px;
+    in-out property <length> top-dock-height: 180px;
+    in-out property <length> bottom-dock-height: 200px;
+    in-out property <bool> show-bottom-dock: true;
+    in-out property <string> workspace-preset: "Split"; 
+    in-out property <string> preview-theme: "fluent";
+    in-out property <string> designer-style: "Modern"; 
+    in-out property <int> open-menu: -1;
+    in-out property <bool> show-palette-editor: false;
+    in-out property <int> designer-mode: 0; 
+    in-out property <int> slots-step: 0;
+    in-out property <bool> slot-action-popover-visible: false;
+    in property <[string]> slot-available-actions: [];
+    in-out property <bool> slot-popover-visible: false;
+    in-out property <float> slot-popover-x: 0.0;
+    in-out property <float> slot-popover-y: 0.0;
+    in property <[string]> slot-target-modes: [];
+    in-out property <string> slot-selected-mode: "";
+    in property <[SlotConnectionRow]> slot-connections: [];
+    in property <string> slot-selected-label: "";
+    in property <[string]> object-modes: [];
+    in-out property <string> active-mode: "Default";
+    in-out property <bool> show-menubar-builder: false;
+    in-out property <[MenuTreeItem]> menubar-items: [];
+    in-out property <bool> show-resource-chooser: false;
+    in-out property <bool> resource-chooser-edit-mode: false;
+    in-out property <string> resource-target-property: "icon";
+    in-out property <string> resource-selected-path: "";
+    in-out property <string> dragging-widget: "";
+    in-out property <length> drag-cursor-x: 0px;
+    in-out property <length> drag-cursor-y: 0px;
+    in-out property <int> drop-target-node-id: -1;
+    in-out property <bool> drop-indicator-visible: false;
+    in-out property <float> drop-indicator-x: 0.0;
+    in-out property <float> drop-indicator-y: 0.0;
+    in-out property <float> drop-indicator-w: 0.0;
+    in-out property <float> drop-indicator-h: 0.0;
+    in-out property <int> canvas-hovered-node-id: -1;
+    in-out property <int> selected-node-id: -1;
+    in property <[DockGroup]> left-groups: [];
+    in property <[DockGroup]> right-groups: [];
+    in property <[DockGroup]> top-groups: [];
+    in property <[DockGroup]> bottom-groups: [];
+    in property <[int]> left-strips: [0];
+    in property <[int]> right-strips: [0];
+    in property <[int]> top-strips: [0];
+    in property <[int]> bottom-strips: [0];
+    in-out property <string> dock-drop-zone: "";
+    in-out property <length> dock-overlay-x: 0px;
+    in-out property <length> dock-overlay-y: 0px;
+    in-out property <length> dock-overlay-w: 0px;
+    in-out property <length> dock-overlay-h: 0px;
+    in-out property <string> dock-overlay-label: "";
+
+    
+    in-out property <bool> win-widget-box-open: true;
+    in-out property <bool> win-resource-browser-open: true;
+    in-out property <bool> win-object-inspector-open: true;
+    in-out property <bool> win-property-editor-open: true;
+    in-out property <bool> win-code-editor-open: true;
+    in-out property <bool> win-states-open: false;
+    in-out property <bool> win-diagnostics-open: true;
+
+    
+    in-out property <[PaletteRoleRow]> palette-roles: [];
+    in-out property <bool> palette-dark-mode: true;
+    in-out property <int> palette-selected-role: 0;
+    in-out property <int> palette-state-tab: 0;
+    in-out property <int> palette-color-format: 0;
+    in-out property <float> palette-red: 24.0;
+    in-out property <float> palette-green: 24.0;
+    in-out property <float> palette-blue: 27.0;
+    in-out property <float> palette-hue: 240.0;
+    in-out property <float> palette-sat: 0.11;
+    in-out property <float> palette-val: 0.11;
+    in-out property <string> palette-hex: "#18181B";
+    in-out property <string> palette-readout: "#18181B";
+
+    
+    in property <[WidgetEntry]> widget-box-items: [];
+    callback widget-search-changed(string);
+    callback widget-activated(string);
+
+    
+    in property <[TreeNodeItem]> inspector-nodes: [];
+    in property <[PropertyRow]> property-rows: [];
+    in property <[AssetItem]> asset-items: [];
+    in property <[DiagnosticItem]> diagnostic-items: [];
+    in property <[CanvasElement]> canvas-elements: [];
+    in property <string> canvas-window-title: "My Slint App";
+    in property <bool> canvas-custom-titlebar: false;
+    in-out property <string> source-code: "";
+    in property <image> preview-image;
+    in property <bool> has-preview: false;
+    in property <bool> has-compile-error: false;
+    out property <bool> system-dark-mode: Palette.color-scheme == ColorScheme.dark;
+    in-out property <bool> inline-edit-active: false;
+    in-out property <int> inline-edit-node-id: -1;
+    in-out property <string> inline-edit-text: "";
+    in-out property <float> inline-edit-x: 0.0;
+    in-out property <float> inline-edit-y: 0.0;
+    in-out property <float> inline-edit-w: 120.0;
+    in-out property <float> inline-edit-h: 28.0;
+
+    changed system-dark-mode => {
+        root.system-theme-changed(self.system-dark-mode);
+    }
+    in property <length> preview-width: 480px;
+    in property <length> preview-height: 360px;
+
+    callback node-selected(int);
+    callback node-renamed(int, string);
+    callback node-toggle-expand(int);
+    callback node-reordered(int, int, int);
+    callback property-edited(string, string);
+    callback source-edited(string);
+    callback asset-selected(string);
+    callback menu-action(string);
+    callback action-delete-selected();
+    callback action-cancel-slots();
+    callback undock-panel(string);
+    callback toggle-panel(string);
+    callback dock-panel-drag-moved(string, length, length);
+    callback dock-panel-drag-released(string, length, length);
+    callback dock-tab-selected(string, int, int);
+    callback canvas-hover-moved(int, int);
+    callback canvas-pointer-pressed(int, int);
+    callback canvas-double-clicked(int, int);
+    callback inline-edit-committed(int, string);
+    callback system-theme-changed(bool);
+    callback canvas-element-moved(int, int, int, int, int);
+    callback canvas-element-drag-moved(int, int, int);
+    callback canvas-element-resized(int, int, int, int, int);
+    callback canvas-widget-dropped(string, int, int, bool);
+    callback canvas-viewport-resized(int, int);
+    callback action-splash-screen();
+    callback palette-role-or-state-selected(int, int);
+    callback palette-rgb-changed(float, float, float);
+    callback palette-hsv-changed(float, float, float);
+    callback palette-hex-edited(string);
+    callback palette-format-changed(int);
+    callback palette-theme-toggled(bool);
+    callback palette-harmonize-from-base();
+    callback palette-apply();
+    callback add-object-mode(string);
+    callback delete-object-mode(string);
+    callback object-mode-selected(string);
+    callback add-touch-area();
+    callback open-menubar-builder();
+    callback open-resource-chooser(string);
+    callback resource-chosen(string);
+    callback resource-prefix-toggled(string);
+    callback resource-filter-changed(string);
+    callback edit-resources-requested();
+    callback refresh-resources-requested();
+    callback resource-add-prefix(string);
+    callback resource-add-files(string);
+    callback resource-remove-item(string);
+    callback menubar-add-top();
+    callback menubar-add-item(int);
+    callback menubar-add-submenu(int);
+    callback menubar-rename-item(int, string);
+    callback menubar-delete-item(int);
+    callback menubar-apply();
+    callback slot-element-clicked(int, int);
+    callback slot-action-picked(string);
+    callback slot-mode-picked(string);
+    callback designer-mode-changed(int);
+
+    
+    callback action-new();
+    callback action-open();
+    callback action-save();
+    callback action-undo();
+    callback action-redo();
+    callback action-layout-horizontal();
+    callback action-layout-vertical();
+    callback action-layout-grid();
+    callback action-break-layout();
+    callback action-adjust-size();
+    callback action-zoom-in();
+    callback action-zoom-out();
+    callback action-zoom-reset();
+    callback action-preview();
+    callback preset-changed(string);
+    callback theme-changed(string);
+
+    function handle-widget-drag-started(n: string) {
+        root.dragging-widget = n;
+        root.status-text = "Dragging " + n;
+    }
+
+    function handle-widget-drag-moved(n: string, wx: length, wy: length) {
+        root.dragging-widget = n;
+        root.drag-cursor-x = wx;
+        root.drag-cursor-y = wy;
+        if (wx >= form-editor.artboard-abs-x && wx <= form-editor.artboard-abs-x + form-editor.artboard-abs-w &&
+            wy >= form-editor.artboard-abs-y && wy <= form-editor.artboard-abs-y + form-editor.artboard-abs-h) {
+            let lx = Math.round((wx - form-editor.artboard-abs-x) / 1px / form-editor.zoom-scale);
+            let ly = Math.round((wy - form-editor.artboard-abs-y) / 1px / form-editor.zoom-scale);
+            root.cursor-x = lx;
+            root.cursor-y = ly;
+            root.canvas-hover-moved(lx, ly);
+        } else {
+            root.drop-target-node-id = -1;
+            root.drop-indicator-visible = false;
+        }
+    }
+
+    function handle-widget-drag-released(n: string, wx: length, wy: length, ignore-layout: bool) {
+        if (wx >= form-editor.artboard-abs-x && wx <= form-editor.artboard-abs-x + form-editor.artboard-abs-w &&
+            wy >= form-editor.artboard-abs-y && wy <= form-editor.artboard-abs-y + form-editor.artboard-abs-h) {
+            let lx = Math.round((wx - form-editor.artboard-abs-x) / 1px / form-editor.zoom-scale);
+            let ly = Math.round((wy - form-editor.artboard-abs-y) / 1px / form-editor.zoom-scale);
+            root.canvas-widget-dropped(n, lx, ly, ignore-layout);
+        }
+        root.dragging-widget = "";
+        root.drop-target-node-id = -1;
+        root.drop-indicator-visible = false;
+    }
+
+    function handle-widget-drag-ended() {
+        root.dragging-widget = "";
+        root.drop-target-node-id = -1;
+        root.drop-indicator-visible = false;
+    }
+
+    
+    MenuBar {
+        Menu {
+            title: "File";
+            MenuItem { title: "Splash Screen..."; shortcut: @keys(Control + N); activated => { root.action-splash-screen(); } }
+            MenuItem { title: "Save"; shortcut: @keys(Control + S); activated => { root.action-save(); } }
+            MenuSeparator {}
+            MenuItem { title: "Run Live"; shortcut: @keys(Control + R); activated => { root.action-preview(); } }
+        }
+        Menu {
+            title: "Edit";
+            MenuItem { title: "Undo"; shortcut: @keys(Control + Z); enabled: root.can-undo; activated => { root.action-undo(); } }
+            MenuItem { title: "Redo"; shortcut: @keys(Control + Y); enabled: root.can-redo; activated => { root.action-redo(); } }
+            MenuSeparator {}
+            MenuItem { title: "Delete Selected"; shortcut: @keys(Delete); activated => { root.action-delete-selected(); } }
+        }
+        Menu {
+            title: "View";
+            MenuItem {
+                title: "Bottom Dock";
+                checkable: true;
+                checked <=> root.show-bottom-dock;
+            }
+            MenuItem {
+                title: "Snap to Grid";
+                checkable: true;
+                checked <=> root.snap-to-grid;
+            }
+            MenuSeparator {}
+            MenuItem {
+                title: "Grey background viewer";
+                checkable: true;
+                checked <=> StudioTheme.grey-background-viewer;
+            }
+        }
+        Menu {
+            title: "Windows";
+            MenuItem { title: "Widget Box"; checkable: true; checked <=> root.win-widget-box-open; activated => { root.toggle-panel("WIDGET BOX"); } }
+            MenuItem { title: "Resource Browser"; checkable: true; checked <=> root.win-resource-browser-open; activated => { root.toggle-panel("RESOURCE BROWSER"); } }
+            MenuItem { title: "Object Inspector"; checkable: true; checked <=> root.win-object-inspector-open; activated => { root.toggle-panel("OBJECT INSPECTOR"); } }
+            MenuItem { title: "Property Editor"; checkable: true; checked <=> root.win-property-editor-open; activated => { root.toggle-panel("PROPERTY EDITOR"); } }
+            MenuSeparator {}
+            MenuItem { title: "Code Editor"; checkable: true; checked <=> root.win-code-editor-open; activated => { root.toggle-panel("CODE EDITOR"); } }
+            MenuItem { title: "Slots & States"; checkable: true; checked <=> root.win-states-open; activated => { root.toggle-panel("SLOTS & STATES"); } }
+            MenuItem { title: "Diagnostics"; checkable: true; checked <=> root.win-diagnostics-open; activated => { root.toggle-panel("DIAGNOSTICS"); } }
+        }
+        Menu {
+            title: "Tools";
+            MenuItem { title: "Palette Editor..."; activated => { root.show-palette-editor = true; } }
+        }
+        Menu {
+            title: "Help";
+            MenuItem { title: "About slint-designer"; role: about; activated => { root.menu-action("About slint-designer"); } }
+        }
+    }
+
+    main-focus := FocusScope {
+        width: 100%;
+        height: 100%;
+        key-pressed(event) => {
+            if (event.modifiers.control && (event.text == "r" || event.text == "R")) {
+                root.action-preview();
+                return accept;
+            }
+            if (event.text == Key.Delete && root.designer-mode == 0) {
+                root.action-delete-selected();
+                return accept;
+            }
+            if (event.text == Key.Escape && root.designer-mode == 1) {
+                root.action-cancel-slots();
+                return accept;
+            }
+            reject
+        }
+
+        VerticalLayout {
+            width: 100%;
+            height: 100%;
+            spacing: 0px;
+
+        
+        Rectangle {
+            height: 34px;
+            vertical-stretch: 0;
+            background: StudioTheme.bg-panel;
+
+            HorizontalLayout {
+                padding-left: StudioTheme.spacing-sm;
+                padding-right: StudioTheme.spacing-sm;
+                spacing: StudioTheme.spacing-xs;
+                alignment: space-between;
+
+                
+                HorizontalLayout {
+                    spacing: 2px;
+                    alignment: start;
+
+                    IconButton { y: 4px; has-icon: true; icon: @image-url("../assets/icons/file-plus.svg"); clicked => { root.action-new(); } }
+                    IconButton { y: 4px; has-icon: true; icon: @image-url("../assets/icons/folder-open.svg"); clicked => { root.action-open(); } }
+                    IconButton { y: 4px; has-icon: true; icon: @image-url("../assets/icons/save.svg"); clicked => { root.action-save(); } }
+
+                    Rectangle { width: 1px; height: 18px; y: 8px; background: StudioTheme.border-hairline; }
+
+                    IconButton { y: 4px; has-icon: true; icon: @image-url("../assets/icons/undo-2.svg"); enabled: root.can-undo; clicked => { root.action-undo(); } }
+                    IconButton { y: 4px; has-icon: true; icon: @image-url("../assets/icons/redo-2.svg"); enabled: root.can-redo; clicked => { root.action-redo(); } }
+
+                    Rectangle { width: 1px; height: 18px; y: 8px; background: StudioTheme.border-hairline; }
+
+                    IconButton {
+                        y: 4px;
+                        label: "Design Mode";
+                        active: root.designer-mode == 0;
+                        clicked => {
+                            root.designer-mode = 0;
+                            root.designer-mode-changed(0);
+                        }
+                    }
+                    IconButton {
+                        y: 4px;
+                        label: "Slots & States Mode";
+                        active: root.designer-mode == 1;
+                        clicked => {
+                            root.designer-mode = 1;
+                            root.designer-mode-changed(1);
+                        }
+                    }
+                }
+
+                
+                HorizontalLayout {
+                    spacing: 2px;
+                    alignment: end;
+
+                    IconButton {
+                        y: 4px;
+                        has-icon: true;
+                        icon: @image-url("../assets/icons/magnet.svg");
+                        active: root.snap-to-grid;
+                        clicked => { root.snap-to-grid = !root.snap-to-grid; }
+                    }
+                }
+            }
+
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                width: 100%;
+                background: StudioTheme.border-hairline;
+            }
+        }
+
+        
+        HorizontalLayout {
+            vertical-stretch: 1;
+            min-height: 0px;
+            min-width: 0px;
+            spacing: 0px;
+
+            
+            if root.left-groups.length > 0 : Rectangle {
+                width: root.left-dock-width;
+                horizontal-stretch: 0;
+                clip: true;
+                background: StudioTheme.bg-panel;
+
+                HorizontalLayout {
+                    spacing: 0px;
+                    padding: 0px;
+
+                    for s in root.left-strips : VerticalLayout {
+                        horizontal-stretch: 1;
+                        min-width: 120px;
+                        spacing: 0px;
+                        padding: 0px;
+
+                        for grp[gidx] in root.left-groups : Rectangle {
+                            visible: grp.strip == s;
+                            vertical-stretch: grp.strip == s ? 1 : 0;
+                            min-height: grp.strip == s ? 24px : 0px;
+                            max-height: grp.strip == s ? 10000px : 0px;
+                            clip: true;
+                            background: StudioTheme.bg-panel;
+
+                        if grp.tabs.length == 1 : DockPanel {
+                            width: 100%;
+                            height: 100%;
+                            show-collapse: true;
+                            title: grp.tabs[0];
+                            undock-requested => { root.undock-panel(grp.tabs[0]); }
+                            header-drag-moved(wx, wy) => { root.dock-panel-drag-moved(grp.tabs[0], wx, wy); }
+                            header-drag-released(wx, wy) => { root.dock-panel-drag-released(grp.tabs[0], wx, wy); }
+
+                            PanelSlotContent {
+                                design-locked: root.designer-mode == 1;
+                                panel-id: grp.tabs[0];
+                                widget-box-items: root.widget-box-items;
+                                asset-items: root.asset-items;
+                                inspector-nodes: root.inspector-nodes;
+                                property-rows: root.property-rows;
+                    object-modes: root.object-modes;
+                    active-mode <=> root.active-mode;
+                                source-code <=> root.source-code;
+                                diagnostic-items: root.diagnostic-items;
+                    slot-connections: root.slot-connections;
+                    slot-selected-label: root.slot-selected-label;
+                                widget-search-changed(q) => { root.widget-search-changed(q); }
+                                widget-activated(n) => { root.widget-activated(n); }
+                                widget-drag-started(n) => { root.handle-widget-drag-started(n); }
+                                widget-drag-moved(n, wx, wy) => { root.handle-widget-drag-moved(n, wx, wy); }
+                                widget-drag-released(n, wx, wy, ctrl) => { root.handle-widget-drag-released(n, wx, wy, ctrl); }
+                                widget-drag-ended => { root.handle-widget-drag-ended(); }
+                                asset-selected(p) => { root.asset-selected(p); }
+                                node-selected(id) => { root.node-selected(id); }
+                                node-renamed(id, name) => { root.node-renamed(id, name); }
+                                node-toggle-expand(id) => { root.node-toggle-expand(id); }
+                                node-reordered(d, t, m) => { root.node-reordered(d, t, m); }
+                                property-edited(k, v) => { root.property-edited(k, v); }
+                    add-object-mode(n) => { root.add-object-mode(n); }
+                    delete-object-mode(n) => { root.delete-object-mode(n); }
+                    object-mode-selected(n) => { root.object-mode-selected(n); }
+                    add-touch-area => { root.add-touch-area(); }
+                    open-menubar-builder => { root.open-menubar-builder(); }
+                    open-resource-chooser(p) => { root.open-resource-chooser(p); }
+                                source-edited(s) => { root.source-edited(s); }
+                            }
+                        }
+
+                        if grp.tabs.length > 1 : HorizontalLayout {
+                            spacing: 0px;
+                            padding: 0px;
+
+                            Rectangle {
+                                width: 24px;
+                                horizontal-stretch: 0;
+                                background: StudioTheme.bg-menubar;
+
+                                VerticalLayout {
+                                    spacing: 0px;
+                                    padding: 0px;
+                                    alignment: start;
+
+                                    for pname[tidx] in grp.tabs : Rectangle {
+                                        height: 110px;
+                                        background: grp.active-tab == tidx ? StudioTheme.bg-surface :
+                                                    ltab-t.has-hover ? StudioTheme.bg-hover : transparent;
+
+                                        Text {
+                                            width: 104px;
+                                            height: 24px;
+                                            x: (parent.width - self.width) / 2;
+                                            y: (parent.height - self.height) / 2;
+                                            text: pname;
+                                            color: grp.active-tab == tidx ? StudioTheme.text-primary : StudioTheme.text-secondary;
+                                            font-size: 10px;
+                                            font-weight: grp.active-tab == tidx ? 700 : 500;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                            transform-rotation: -90deg;
+                                        }
+
+                                        ltab-t := TouchArea {
+                                            property <bool> did-drag: false;
+                                            pointer-event(ev) => {
+                                                if (ev.kind == PointerEventKind.down) {
+                                                    self.did-drag = false;
+                                                } else if (ev.kind == PointerEventKind.move && self.pressed) {
+                                                    if (self.did-drag || abs(self.mouse-x - self.pressed-x) > 6px || abs(self.mouse-y - self.pressed-y) > 6px) {
+                                                        self.did-drag = true;
+                                                        root.dock-panel-drag-moved(pname, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                                                    }
+                                                } else if (ev.kind == PointerEventKind.up) {
+                                                    if (self.did-drag) {
+                                                        self.did-drag = false;
+                                                        root.dock-panel-drag-released(pname, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                                                    } else {
+                                                        root.dock-tab-selected("left", gidx, tidx);
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    x: parent.width - 1px;
+                                    width: 1px;
+                                    height: 100%;
+                                    background: StudioTheme.border-hairline;
+                                }
+                            }
+
+                            for pname[tidx] in grp.tabs : DockPanel {
+                                property <int> safe-idx: min(grp.active-tab, max(0, grp.tabs.length - 1));
+                                visible: tidx == safe-idx;
+                                show-collapse: false;
+                                horizontal-stretch: tidx == safe-idx ? 1 : 0;
+                                min-width: 0px;
+                                max-width: tidx == safe-idx ? 10000px : 0px;
+                                title: pname;
+                                undock-requested => { root.undock-panel(pname); }
+                                header-drag-moved(wx, wy) => { root.dock-panel-drag-moved(pname, wx, wy); }
+                                header-drag-released(wx, wy) => { root.dock-panel-drag-released(pname, wx, wy); }
+
+                                PanelSlotContent {
+                                    design-locked: root.designer-mode == 1;
+                                    panel-id: pname;
+                                    widget-box-items: root.widget-box-items;
+                                    asset-items: root.asset-items;
+                                    inspector-nodes: root.inspector-nodes;
+                                    property-rows: root.property-rows;
+                    object-modes: root.object-modes;
+                    active-mode <=> root.active-mode;
+                                    source-code <=> root.source-code;
+                                    diagnostic-items: root.diagnostic-items;
+                    slot-connections: root.slot-connections;
+                    slot-selected-label: root.slot-selected-label;
+                                    widget-search-changed(q) => { root.widget-search-changed(q); }
+                                    widget-activated(n) => { root.widget-activated(n); }
+                                    widget-drag-started(n) => { root.handle-widget-drag-started(n); }
+                                    widget-drag-moved(n, wx, wy) => { root.handle-widget-drag-moved(n, wx, wy); }
+                                    widget-drag-released(n, wx, wy, ctrl) => { root.handle-widget-drag-released(n, wx, wy, ctrl); }
+                                    widget-drag-ended => { root.handle-widget-drag-ended(); }
+                                    asset-selected(p) => { root.asset-selected(p); }
+                                    resource-prefix-toggled(pfx) => { root.resource-prefix-toggled(pfx); }
+                                    resource-filter-changed(q) => { root.resource-filter-changed(q); }
+                                    edit-resources-requested => { root.edit-resources-requested(); }
+                                    refresh-resources-requested => { root.refresh-resources-requested(); }
+                                    node-selected(id) => { root.node-selected(id); }
+                                    node-renamed(id, name) => { root.node-renamed(id, name); }
+                                    node-toggle-expand(id) => { root.node-toggle-expand(id); }
+                                    node-reordered(d, t, m) => { root.node-reordered(d, t, m); }
+                                    property-edited(k, v) => { root.property-edited(k, v); }
+                    add-object-mode(n) => { root.add-object-mode(n); }
+                    delete-object-mode(n) => { root.delete-object-mode(n); }
+                    object-mode-selected(n) => { root.object-mode-selected(n); }
+                    add-touch-area => { root.add-touch-area(); }
+                    open-menubar-builder => { root.open-menubar-builder(); }
+                    open-resource-chooser(p) => { root.open-resource-chooser(p); }
+                                    source-edited(s) => { root.source-edited(s); }
+                                }
+                            }
+                        }
+                    }
+                }
+                }
+            }
+
+            
+            if root.left-groups.length > 0 : Rectangle {
+                width: 4px;
+                background: left-split.has-hover || left-split.pressed ? StudioTheme.text-secondary : StudioTheme.border-hairline;
+                left-split := TouchArea {
+                    mouse-cursor: col-resize;
+                    moved => {
+                        if (self.pressed) {
+                            root.left-dock-width = max(180px, min(900px, root.left-dock-width + (self.mouse-x - self.pressed-x)));
+                        }
+                    }
+                }
+            }
+
+            
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 0px;
+                padding: 0px;
+
+                
+                if root.top-groups.length > 0 : Rectangle {
+                    height: root.top-dock-height;
+                    background: StudioTheme.bg-panel;
+
+                    VerticalLayout {
+                        spacing: 0px;
+                        padding: 0px;
+
+                        for s in root.top-strips : HorizontalLayout {
+                            vertical-stretch: 1;
+                            min-height: 80px;
+                            spacing: 0px;
+                            padding: 0px;
+
+                            for grp[gidx] in root.top-groups : Rectangle {
+                                visible: grp.strip == s;
+                                horizontal-stretch: grp.strip == s ? 1 : 0;
+                                min-width: grp.strip == s ? 120px : 0px;
+                                max-width: grp.strip == s ? 10000px : 0px;
+                                clip: true;
+                                background: StudioTheme.bg-panel;
+
+                            if grp.tabs.length == 1 : DockPanel {
+                                width: 100%;
+                                height: 100%;
+                                show-collapse: true;
+                                title: grp.tabs[0];
+                                undock-requested => { root.undock-panel(grp.tabs[0]); }
+                                header-drag-moved(wx, wy) => { root.dock-panel-drag-moved(grp.tabs[0], wx, wy); }
+                                header-drag-released(wx, wy) => { root.dock-panel-drag-released(grp.tabs[0], wx, wy); }
+
+                                PanelSlotContent {
+                                    panel-id: grp.tabs[0];
+                                    widget-box-items: root.widget-box-items;
+                                    asset-items: root.asset-items;
+                                    inspector-nodes: root.inspector-nodes;
+                                    property-rows: root.property-rows;
+                    object-modes: root.object-modes;
+                    active-mode <=> root.active-mode;
+                                    source-code <=> root.source-code;
+                                    diagnostic-items: root.diagnostic-items;
+                    slot-connections: root.slot-connections;
+                    slot-selected-label: root.slot-selected-label;
+                                    widget-search-changed(q) => { root.widget-search-changed(q); }
+                                    widget-activated(n) => { root.widget-activated(n); }
+                                    widget-drag-started(n) => { root.handle-widget-drag-started(n); }
+                                    widget-drag-moved(n, wx, wy) => { root.handle-widget-drag-moved(n, wx, wy); }
+                                    widget-drag-released(n, wx, wy, ctrl) => { root.handle-widget-drag-released(n, wx, wy, ctrl); }
+                                    widget-drag-ended => { root.handle-widget-drag-ended(); }
+                                    asset-selected(p) => { root.asset-selected(p); }
+                                    resource-prefix-toggled(pfx) => { root.resource-prefix-toggled(pfx); }
+                                    resource-filter-changed(q) => { root.resource-filter-changed(q); }
+                                    edit-resources-requested => { root.edit-resources-requested(); }
+                                    refresh-resources-requested => { root.refresh-resources-requested(); }
+                                    node-selected(id) => { root.node-selected(id); }
+                                    node-renamed(id, name) => { root.node-renamed(id, name); }
+                                    node-toggle-expand(id) => { root.node-toggle-expand(id); }
+                                    node-reordered(d, t, m) => { root.node-reordered(d, t, m); }
+                                    property-edited(k, v) => { root.property-edited(k, v); }
+                    add-object-mode(n) => { root.add-object-mode(n); }
+                    delete-object-mode(n) => { root.delete-object-mode(n); }
+                    object-mode-selected(n) => { root.object-mode-selected(n); }
+                    add-touch-area => { root.add-touch-area(); }
+                    open-menubar-builder => { root.open-menubar-builder(); }
+                    open-resource-chooser(p) => { root.open-resource-chooser(p); }
+                                    source-edited(s) => { root.source-edited(s); }
+                                }
+                            }
+
+                            if grp.tabs.length > 1 : VerticalLayout {
+                                spacing: 0px;
+                                padding: 0px;
+
+                                Rectangle {
+                                    height: 24px;
+                                    vertical-stretch: 0;
+                                    background: StudioTheme.bg-menubar;
+
+                                    HorizontalLayout {
+                                        spacing: 0px;
+                                        padding: 0px;
+                                        alignment: start;
+
+                                        for pname[tidx] in grp.tabs : Rectangle {
+                                            height: 24px;
+                                            horizontal-stretch: 0;
+                                            background: grp.active-tab == tidx ? StudioTheme.bg-surface :
+                                                        ttab-t.has-hover ? StudioTheme.bg-hover : transparent;
+
+                                            HorizontalLayout {
+                                                padding-left: 10px;
+                                                padding-right: 10px;
+                                                Text {
+                                                    text: pname;
+                                                    color: grp.active-tab == tidx ? StudioTheme.text-primary : StudioTheme.text-secondary;
+                                                    font-size: 10px;
+                                                    font-weight: grp.active-tab == tidx ? 700 : 500;
+                                                    vertical-alignment: center;
+                                                }
+                                            }
+
+                                            ttab-t := TouchArea {
+                                                property <bool> did-drag: false;
+                                                pointer-event(ev) => {
+                                                    if (ev.kind == PointerEventKind.down) {
+                                                        self.did-drag = false;
+                                                    } else if (ev.kind == PointerEventKind.move && self.pressed) {
+                                                        if (self.did-drag || abs(self.mouse-x - self.pressed-x) > 6px || abs(self.mouse-y - self.pressed-y) > 6px) {
+                                                            self.did-drag = true;
+                                                            root.dock-panel-drag-moved(pname, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                                                        }
+                                                    } else if (ev.kind == PointerEventKind.up) {
+                                                        if (self.did-drag) {
+                                                            self.did-drag = false;
+                                                            root.dock-panel-drag-released(pname, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                                                        } else {
+                                                            root.dock-tab-selected("top", gidx, tidx);
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        y: parent.height - 1px;
+                                        height: 1px;
+                                        width: 100%;
+                                        background: StudioTheme.border-hairline;
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    vertical-stretch: 1;
+                                    spacing: 0px;
+                                    padding: 0px;
+
+                                    for pname[tidx] in grp.tabs : DockPanel {
+                                        property <int> safe-idx: min(grp.active-tab, max(0, grp.tabs.length - 1));
+                                        visible: tidx == safe-idx;
+                                        show-collapse: false;
+                                        horizontal-stretch: tidx == safe-idx ? 1 : 0;
+                                        min-width: 0px;
+                                        max-width: tidx == safe-idx ? 10000px : 0px;
+                                        title: pname;
+                                        undock-requested => { root.undock-panel(pname); }
+                                        header-drag-moved(wx, wy) => { root.dock-panel-drag-moved(pname, wx, wy); }
+                                        header-drag-released(wx, wy) => { root.dock-panel-drag-released(pname, wx, wy); }
+
+                                        PanelSlotContent {
+                                            panel-id: pname;
+                                            widget-box-items: root.widget-box-items;
+                                            asset-items: root.asset-items;
+                                            inspector-nodes: root.inspector-nodes;
+                                            property-rows: root.property-rows;
+                    object-modes: root.object-modes;
+                    active-mode <=> root.active-mode;
+                                            source-code <=> root.source-code;
+                                            diagnostic-items: root.diagnostic-items;
+                    slot-connections: root.slot-connections;
+                    slot-selected-label: root.slot-selected-label;
+                                            widget-search-changed(q) => { root.widget-search-changed(q); }
+                                            widget-activated(n) => { root.widget-activated(n); }
+                                            widget-drag-started(n) => { root.handle-widget-drag-started(n); }
+                                            widget-drag-moved(n, wx, wy) => { root.handle-widget-drag-moved(n, wx, wy); }
+                                            widget-drag-released(n, wx, wy, ctrl) => { root.handle-widget-drag-released(n, wx, wy, ctrl); }
+                                            widget-drag-ended => { root.handle-widget-drag-ended(); }
+                                            asset-selected(p) => { root.asset-selected(p); }
+                                    resource-prefix-toggled(pfx) => { root.resource-prefix-toggled(pfx); }
+                                    resource-filter-changed(q) => { root.resource-filter-changed(q); }
+                                    edit-resources-requested => { root.edit-resources-requested(); }
+                                    refresh-resources-requested => { root.refresh-resources-requested(); }
+                                            node-selected(id) => { root.node-selected(id); }
+                                            node-renamed(id, name) => { root.node-renamed(id, name); }
+                                            node-toggle-expand(id) => { root.node-toggle-expand(id); }
+                                            node-reordered(d, t, m) => { root.node-reordered(d, t, m); }
+                                            property-edited(k, v) => { root.property-edited(k, v); }
+                    add-object-mode(n) => { root.add-object-mode(n); }
+                    delete-object-mode(n) => { root.delete-object-mode(n); }
+                    object-mode-selected(n) => { root.object-mode-selected(n); }
+                    add-touch-area => { root.add-touch-area(); }
+                    open-menubar-builder => { root.open-menubar-builder(); }
+                    open-resource-chooser(p) => { root.open-resource-chooser(p); }
+                                            source-edited(s) => { root.source-edited(s); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                }
+
+                
+                if root.top-groups.length > 0 : Rectangle {
+                    height: 4px;
+                    background: top-split.has-hover || top-split.pressed ? StudioTheme.text-secondary : StudioTheme.border-hairline;
+                    top-split := TouchArea {
+                        mouse-cursor: row-resize;
+                        moved => {
+                            if (self.pressed) {
+                                root.top-dock-height = max(100px, min(600px, root.top-dock-height + (self.mouse-y - self.pressed-y)));
+                            }
+                        }
+                    }
+                }
+
+                
+                form-editor := FormEditor {
+                    vertical-stretch: 1;
+                    preview-image: root.preview-image;
+                    has-preview: root.has-preview;
+                    has-compile-error: root.has-compile-error;
+                    elements: root.canvas-elements;
+                    snap-to-grid: root.snap-to-grid;
+                    slots-mode: root.designer-mode == 1;
+                    slots-step: root.slots-step;
+                    slot-action-popover-visible: root.slot-action-popover-visible;
+                    slot-available-actions: root.slot-available-actions;
+                    slot-popover-visible: root.slot-popover-visible;
+                    slot-popover-x: root.slot-popover-x;
+                    slot-popover-y: root.slot-popover-y;
+                    slot-target-modes: root.slot-target-modes;
+                    slot-selected-mode <=> root.slot-selected-mode;
+                    slot-element-clicked(mx, my) => { root.slot-element-clicked(mx, my); }
+                    slot-action-picked(act) => { root.slot-action-picked(act); }
+                    slot-mode-picked(m) => { root.slot-mode-picked(m); }
+                    dragging-widget: root.dragging-widget;
+                    drop-target-node-id: root.drop-target-node-id;
+                    drop-indicator-visible: root.drop-indicator-visible;
+                    drop-indicator-x: root.drop-indicator-x;
+                    drop-indicator-y: root.drop-indicator-y;
+                    drop-indicator-w: root.drop-indicator-w;
+                    drop-indicator-h: root.drop-indicator-h;
+                    hovered-node-id: root.canvas-hovered-node-id;
+                    selected-node-id: root.selected-node-id;
+                    window-title: root.canvas-window-title;
+                    artboard-width: root.preview-width / 1px;
+                    artboard-height: root.preview-height / 1px;
+                    zoom-percent: root.zoom-percent;
+                    inline-edit-active <=> root.inline-edit-active;
+                    inline-edit-node-id <=> root.inline-edit-node-id;
+                    inline-edit-text <=> root.inline-edit-text;
+                    inline-edit-x <=> root.inline-edit-x;
+                    inline-edit-y <=> root.inline-edit-y;
+                    inline-edit-w <=> root.inline-edit-w;
+                    inline-edit-h <=> root.inline-edit-h;
+                    element-selected(id) => { root.node-selected(id); }
+                    canvas-pointer-pressed(mx, my) => { root.canvas-pointer-pressed(mx, my); }
+                    canvas-double-clicked(mx, my) => { root.canvas-double-clicked(mx, my); }
+                    inline-edit-committed(id, txt) => { root.inline-edit-committed(id, txt); }
+                    canvas-element-dragged(id, dx, dy, mx, my) => {
+                        root.drop-target-node-id = -1;
+                        root.drop-indicator-visible = false;
+                        root.canvas-element-moved(id, dx, dy, mx, my);
+                    }
+                    canvas-element-drag-moved(id, mx, my) => { root.canvas-element-drag-moved(id, mx, my); }
+                    canvas-element-resized(id, nx, ny, nw, nh) => { root.canvas-element-resized(id, nx, ny, nw, nh); }
+                    canvas-pointer-moved(mx, my) => {
+                        root.cursor-x = mx;
+                        root.cursor-y = my;
+                        root.canvas-hover-moved(mx, my);
+                    }
+                    widget-dropped-at(wname, dx, dy, ctrl) => {
+                        root.dragging-widget = "";
+                        root.drop-target-node-id = -1;
+                        root.canvas-widget-dropped(wname, dx, dy, ctrl);
+                    }
+                    viewport-resized(vw, vh) => {
+                        root.canvas-viewport-resized(vw, vh);
+                    }
+                    zoom-in-requested => { root.action-zoom-in(); }
+                    zoom-out-requested => { root.action-zoom-out(); }
+                    zoom-reset-requested => { root.action-zoom-reset(); }
+                }
+
+                
+                if root.show-bottom-dock && root.bottom-groups.length > 0 : Rectangle {
+                    height: 4px;
+                    background: bottom-split.has-hover || bottom-split.pressed ? StudioTheme.text-secondary : StudioTheme.border-hairline;
+                    bottom-split := TouchArea {
+                        mouse-cursor: row-resize;
+                        moved => {
+                        if (self.pressed) {
+                            root.bottom-dock-height = max(100px, min(600px, root.bottom-dock-height - (self.mouse-y - self.pressed-y)));
+                        }
+                    }
+                }
+            }
+
+            
+            if root.show-bottom-dock && root.bottom-groups.length > 0 : Rectangle {
+                height: root.bottom-dock-height;
+                background: StudioTheme.bg-panel;
+
+                VerticalLayout {
+                    spacing: 0px;
+                    padding: 0px;
+
+                    for s in root.bottom-strips : HorizontalLayout {
+                        vertical-stretch: 1;
+                        min-height: 80px;
+                        spacing: 0px;
+                        padding: 0px;
+
+                        for grp[gidx] in root.bottom-groups : Rectangle {
+                            visible: grp.strip == s;
+                            horizontal-stretch: grp.strip == s ? 1 : 0;
+                            min-width: grp.strip == s ? 120px : 0px;
+                            max-width: grp.strip == s ? 10000px : 0px;
+                            clip: true;
+                            background: StudioTheme.bg-panel;
+
+                            if grp.tabs.length == 1 : DockPanel {
+                                width: 100%;
+                                height: 100%;
+                                show-collapse: true;
+                                title: grp.tabs[0];
+                                undock-requested => { root.undock-panel(grp.tabs[0]); }
+                                header-drag-moved(wx, wy) => { root.dock-panel-drag-moved(grp.tabs[0], wx, wy); }
+                                header-drag-released(wx, wy) => { root.dock-panel-drag-released(grp.tabs[0], wx, wy); }
+
+                                PanelSlotContent {
+                                    panel-id: grp.tabs[0];
+                                    widget-box-items: root.widget-box-items;
+                                    asset-items: root.asset-items;
+                                    inspector-nodes: root.inspector-nodes;
+                                    property-rows: root.property-rows;
+                    object-modes: root.object-modes;
+                    active-mode <=> root.active-mode;
+                                    source-code <=> root.source-code;
+                                    diagnostic-items: root.diagnostic-items;
+                    slot-connections: root.slot-connections;
+                    slot-selected-label: root.slot-selected-label;
+                                    widget-search-changed(q) => { root.widget-search-changed(q); }
+                                    widget-activated(n) => { root.widget-activated(n); }
+                                    widget-drag-started(n) => { root.handle-widget-drag-started(n); }
+                                    widget-drag-moved(n, wx, wy) => { root.handle-widget-drag-moved(n, wx, wy); }
+                                    widget-drag-released(n, wx, wy, ctrl) => { root.handle-widget-drag-released(n, wx, wy, ctrl); }
+                                    widget-drag-ended => { root.handle-widget-drag-ended(); }
+                                    asset-selected(p) => { root.asset-selected(p); }
+                                    resource-prefix-toggled(pfx) => { root.resource-prefix-toggled(pfx); }
+                                    resource-filter-changed(q) => { root.resource-filter-changed(q); }
+                                    edit-resources-requested => { root.edit-resources-requested(); }
+                                    refresh-resources-requested => { root.refresh-resources-requested(); }
+                                    node-selected(id) => { root.node-selected(id); }
+                                    node-renamed(id, name) => { root.node-renamed(id, name); }
+                                    node-toggle-expand(id) => { root.node-toggle-expand(id); }
+                                    node-reordered(d, t, m) => { root.node-reordered(d, t, m); }
+                                    property-edited(k, v) => { root.property-edited(k, v); }
+                    add-object-mode(n) => { root.add-object-mode(n); }
+                    delete-object-mode(n) => { root.delete-object-mode(n); }
+                    object-mode-selected(n) => { root.object-mode-selected(n); }
+                    add-touch-area => { root.add-touch-area(); }
+                    open-menubar-builder => { root.open-menubar-builder(); }
+                    open-resource-chooser(p) => { root.open-resource-chooser(p); }
+                                    source-edited(s) => { root.source-edited(s); }
+                                }
+                            }
+
+                            if grp.tabs.length > 1 : VerticalLayout {
+                                spacing: 0px;
+                                padding: 0px;
+
+                                Rectangle {
+                                    height: 24px;
+                                    vertical-stretch: 0;
+                                    background: StudioTheme.bg-menubar;
+
+                                    HorizontalLayout {
+                                        spacing: 0px;
+                                        padding: 0px;
+                                        alignment: start;
+
+                                        for pname[tidx] in grp.tabs : Rectangle {
+                                            height: 24px;
+                                            horizontal-stretch: 0;
+                                            background: grp.active-tab == tidx ? StudioTheme.bg-surface :
+                                                        btab-t.has-hover ? StudioTheme.bg-hover : transparent;
+
+                                            HorizontalLayout {
+                                                padding-left: 10px;
+                                                padding-right: 10px;
+                                                Text {
+                                                    text: pname;
+                                                    color: grp.active-tab == tidx ? StudioTheme.text-primary : StudioTheme.text-secondary;
+                                                    font-size: 10px;
+                                                    font-weight: grp.active-tab == tidx ? 700 : 500;
+                                                    vertical-alignment: center;
+                                                }
+                                            }
+
+                                            btab-t := TouchArea {
+                                                property <bool> did-drag: false;
+                                                pointer-event(ev) => {
+                                                    if (ev.kind == PointerEventKind.down) {
+                                                        self.did-drag = false;
+                                                    } else if (ev.kind == PointerEventKind.move && self.pressed) {
+                                                        if (self.did-drag || abs(self.mouse-x - self.pressed-x) > 6px || abs(self.mouse-y - self.pressed-y) > 6px) {
+                                                            self.did-drag = true;
+                                                            root.dock-panel-drag-moved(pname, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                                                        }
+                                                    } else if (ev.kind == PointerEventKind.up) {
+                                                        if (self.did-drag) {
+                                                            self.did-drag = false;
+                                                            root.dock-panel-drag-released(pname, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                                                        } else {
+                                                            root.dock-tab-selected("bottom", gidx, tidx);
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        y: parent.height - 1px;
+                                        height: 1px;
+                                        width: 100%;
+                                        background: StudioTheme.border-hairline;
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    vertical-stretch: 1;
+                                    spacing: 0px;
+                                    padding: 0px;
+
+                                    for pname[tidx] in grp.tabs : DockPanel {
+                                        property <int> safe-idx: min(grp.active-tab, max(0, grp.tabs.length - 1));
+                                        visible: tidx == safe-idx;
+                                        show-collapse: false;
+                                        horizontal-stretch: tidx == safe-idx ? 1 : 0;
+                                        min-width: 0px;
+                                        max-width: tidx == safe-idx ? 10000px : 0px;
+                                        title: pname;
+                                        undock-requested => { root.undock-panel(pname); }
+                                        header-drag-moved(wx, wy) => { root.dock-panel-drag-moved(pname, wx, wy); }
+                                        header-drag-released(wx, wy) => { root.dock-panel-drag-released(pname, wx, wy); }
+
+                                        PanelSlotContent {
+                                            panel-id: pname;
+                                            widget-box-items: root.widget-box-items;
+                                            asset-items: root.asset-items;
+                                            inspector-nodes: root.inspector-nodes;
+                                            property-rows: root.property-rows;
+                    object-modes: root.object-modes;
+                    active-mode <=> root.active-mode;
+                                            source-code <=> root.source-code;
+                                            diagnostic-items: root.diagnostic-items;
+                    slot-connections: root.slot-connections;
+                    slot-selected-label: root.slot-selected-label;
+                                            widget-search-changed(q) => { root.widget-search-changed(q); }
+                                            widget-activated(n) => { root.widget-activated(n); }
+                                            widget-drag-started(n) => { root.handle-widget-drag-started(n); }
+                                            widget-drag-moved(n, wx, wy) => { root.handle-widget-drag-moved(n, wx, wy); }
+                                            widget-drag-released(n, wx, wy, ctrl) => { root.handle-widget-drag-released(n, wx, wy, ctrl); }
+                                            widget-drag-ended => { root.handle-widget-drag-ended(); }
+                                            asset-selected(p) => { root.asset-selected(p); }
+                                    resource-prefix-toggled(pfx) => { root.resource-prefix-toggled(pfx); }
+                                    resource-filter-changed(q) => { root.resource-filter-changed(q); }
+                                    edit-resources-requested => { root.edit-resources-requested(); }
+                                    refresh-resources-requested => { root.refresh-resources-requested(); }
+                                            node-selected(id) => { root.node-selected(id); }
+                                            node-renamed(id, name) => { root.node-renamed(id, name); }
+                                            node-toggle-expand(id) => { root.node-toggle-expand(id); }
+                                            node-reordered(d, t, m) => { root.node-reordered(d, t, m); }
+                                            property-edited(k, v) => { root.property-edited(k, v); }
+                    add-object-mode(n) => { root.add-object-mode(n); }
+                    delete-object-mode(n) => { root.delete-object-mode(n); }
+                    object-mode-selected(n) => { root.object-mode-selected(n); }
+                    add-touch-area => { root.add-touch-area(); }
+                    open-menubar-builder => { root.open-menubar-builder(); }
+                    open-resource-chooser(p) => { root.open-resource-chooser(p); }
+                                            source-edited(s) => { root.source-edited(s); }
+                                        }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            
+            if root.right-groups.length > 0 : Rectangle {
+                width: 4px;
+                background: right-split.has-hover || right-split.pressed ? StudioTheme.text-secondary : StudioTheme.border-hairline;
+                right-split := TouchArea {
+                    mouse-cursor: col-resize;
+                    moved => {
+                        if (self.pressed) {
+                            root.right-dock-width = max(220px, min(900px, root.right-dock-width - (self.mouse-x - self.pressed-x)));
+                        }
+                    }
+                }
+            }
+
+            
+            if root.right-groups.length > 0 : Rectangle {
+                width: root.right-dock-width;
+                horizontal-stretch: 0;
+                clip: true;
+                background: StudioTheme.bg-panel;
+
+                HorizontalLayout {
+                    spacing: 0px;
+                    padding: 0px;
+
+                    for s in root.right-strips : VerticalLayout {
+                        horizontal-stretch: 1;
+                        min-width: 120px;
+                        spacing: 0px;
+                        padding: 0px;
+
+                        for grp[gidx] in root.right-groups : Rectangle {
+                            visible: grp.strip == s;
+                            vertical-stretch: grp.strip == s ? 1 : 0;
+                            min-height: grp.strip == s ? 24px : 0px;
+                            max-height: grp.strip == s ? 10000px : 0px;
+                            clip: true;
+                            background: StudioTheme.bg-panel;
+
+                        if grp.tabs.length == 1 : DockPanel {
+                            width: 100%;
+                            height: 100%;
+                            show-collapse: true;
+                            title: grp.tabs[0];
+                            undock-requested => { root.undock-panel(grp.tabs[0]); }
+                            header-drag-moved(wx, wy) => { root.dock-panel-drag-moved(grp.tabs[0], wx, wy); }
+                            header-drag-released(wx, wy) => { root.dock-panel-drag-released(grp.tabs[0], wx, wy); }
+
+                            PanelSlotContent {
+                                design-locked: root.designer-mode == 1;
+                                panel-id: grp.tabs[0];
+                                widget-box-items: root.widget-box-items;
+                                asset-items: root.asset-items;
+                                inspector-nodes: root.inspector-nodes;
+                                property-rows: root.property-rows;
+                    object-modes: root.object-modes;
+                    active-mode <=> root.active-mode;
+                                source-code <=> root.source-code;
+                                diagnostic-items: root.diagnostic-items;
+                    slot-connections: root.slot-connections;
+                    slot-selected-label: root.slot-selected-label;
+                                widget-search-changed(q) => { root.widget-search-changed(q); }
+                                widget-activated(n) => { root.widget-activated(n); }
+                                widget-drag-started(n) => { root.handle-widget-drag-started(n); }
+                                widget-drag-moved(n, wx, wy) => { root.handle-widget-drag-moved(n, wx, wy); }
+                                widget-drag-released(n, wx, wy, ctrl) => { root.handle-widget-drag-released(n, wx, wy, ctrl); }
+                                widget-drag-ended => { root.handle-widget-drag-ended(); }
+                                asset-selected(p) => { root.asset-selected(p); }
+                                node-selected(id) => { root.node-selected(id); }
+                                node-renamed(id, name) => { root.node-renamed(id, name); }
+                                node-toggle-expand(id) => { root.node-toggle-expand(id); }
+                                node-reordered(d, t, m) => { root.node-reordered(d, t, m); }
+                                property-edited(k, v) => { root.property-edited(k, v); }
+                    add-object-mode(n) => { root.add-object-mode(n); }
+                    delete-object-mode(n) => { root.delete-object-mode(n); }
+                    object-mode-selected(n) => { root.object-mode-selected(n); }
+                    add-touch-area => { root.add-touch-area(); }
+                    open-menubar-builder => { root.open-menubar-builder(); }
+                    open-resource-chooser(p) => { root.open-resource-chooser(p); }
+                                source-edited(s) => { root.source-edited(s); }
+                            }
+                        }
+
+                        if grp.tabs.length > 1 : HorizontalLayout {
+                            spacing: 0px;
+                            padding: 0px;
+
+                            for pname[tidx] in grp.tabs : DockPanel {
+                                property <int> safe-idx: min(grp.active-tab, max(0, grp.tabs.length - 1));
+                                visible: tidx == safe-idx;
+                                show-collapse: false;
+                                horizontal-stretch: tidx == safe-idx ? 1 : 0;
+                                min-width: 0px;
+                                max-width: tidx == safe-idx ? 10000px : 0px;
+                                title: pname;
+                                undock-requested => { root.undock-panel(pname); }
+                                header-drag-moved(wx, wy) => { root.dock-panel-drag-moved(pname, wx, wy); }
+                                header-drag-released(wx, wy) => { root.dock-panel-drag-released(pname, wx, wy); }
+
+                                PanelSlotContent {
+                                    design-locked: root.designer-mode == 1;
+                                    panel-id: pname;
+                                    widget-box-items: root.widget-box-items;
+                                    asset-items: root.asset-items;
+                                    inspector-nodes: root.inspector-nodes;
+                                    property-rows: root.property-rows;
+                    object-modes: root.object-modes;
+                    active-mode <=> root.active-mode;
+                                    source-code <=> root.source-code;
+                                    diagnostic-items: root.diagnostic-items;
+                    slot-connections: root.slot-connections;
+                    slot-selected-label: root.slot-selected-label;
+                                    widget-search-changed(q) => { root.widget-search-changed(q); }
+                                    widget-activated(n) => { root.widget-activated(n); }
+                                    widget-drag-started(n) => { root.handle-widget-drag-started(n); }
+                                    widget-drag-moved(n, wx, wy) => { root.handle-widget-drag-moved(n, wx, wy); }
+                                    widget-drag-released(n, wx, wy, ctrl) => { root.handle-widget-drag-released(n, wx, wy, ctrl); }
+                                    widget-drag-ended => { root.handle-widget-drag-ended(); }
+                                    asset-selected(p) => { root.asset-selected(p); }
+                                    resource-prefix-toggled(pfx) => { root.resource-prefix-toggled(pfx); }
+                                    resource-filter-changed(q) => { root.resource-filter-changed(q); }
+                                    edit-resources-requested => { root.edit-resources-requested(); }
+                                    refresh-resources-requested => { root.refresh-resources-requested(); }
+                                    node-selected(id) => { root.node-selected(id); }
+                                    node-renamed(id, name) => { root.node-renamed(id, name); }
+                                    node-toggle-expand(id) => { root.node-toggle-expand(id); }
+                                    node-reordered(d, t, m) => { root.node-reordered(d, t, m); }
+                                    property-edited(k, v) => { root.property-edited(k, v); }
+                    add-object-mode(n) => { root.add-object-mode(n); }
+                    delete-object-mode(n) => { root.delete-object-mode(n); }
+                    object-mode-selected(n) => { root.object-mode-selected(n); }
+                    add-touch-area => { root.add-touch-area(); }
+                    open-menubar-builder => { root.open-menubar-builder(); }
+                    open-resource-chooser(p) => { root.open-resource-chooser(p); }
+                                    source-edited(s) => { root.source-edited(s); }
+                                }
+                            }
+
+                            Rectangle {
+                                width: 24px;
+                                horizontal-stretch: 0;
+                                background: StudioTheme.bg-menubar;
+
+                                Rectangle {
+                                    x: 0px;
+                                    width: 1px;
+                                    height: 100%;
+                                    background: StudioTheme.border-hairline;
+                                }
+
+                                VerticalLayout {
+                                    spacing: 0px;
+                                    padding: 0px;
+                                    alignment: start;
+
+                                    for pname[tidx] in grp.tabs : Rectangle {
+                                        height: 110px;
+                                        background: grp.active-tab == tidx ? StudioTheme.bg-surface :
+                                                    rtab-t.has-hover ? StudioTheme.bg-hover : transparent;
+
+                                        Text {
+                                            width: 104px;
+                                            height: 24px;
+                                            x: (parent.width - self.width) / 2;
+                                            y: (parent.height - self.height) / 2;
+                                            text: pname;
+                                            color: grp.active-tab == tidx ? StudioTheme.text-primary : StudioTheme.text-secondary;
+                                            font-size: 10px;
+                                            font-weight: grp.active-tab == tidx ? 700 : 500;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                            transform-rotation: 90deg;
+                                        }
+
+                                        rtab-t := TouchArea {
+                                            property <bool> did-drag: false;
+                                            pointer-event(ev) => {
+                                                if (ev.kind == PointerEventKind.down) {
+                                                    self.did-drag = false;
+                                                } else if (ev.kind == PointerEventKind.move && self.pressed) {
+                                                    if (self.did-drag || abs(self.mouse-x - self.pressed-x) > 6px || abs(self.mouse-y - self.pressed-y) > 6px) {
+                                                        self.did-drag = true;
+                                                        root.dock-panel-drag-moved(pname, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                                                    }
+                                                } else if (ev.kind == PointerEventKind.up) {
+                                                    if (self.did-drag) {
+                                                        self.did-drag = false;
+                                                        root.dock-panel-drag-released(pname, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                                                    } else {
+                                                        root.dock-tab-selected("right", gidx, tidx);
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            }
+        }
+
+        
+        Rectangle {
+            height: 24px;
+            vertical-stretch: 0;
+            background: StudioTheme.bg-panel;
+
+            Rectangle {
+                y: 0px;
+                height: 1px;
+                width: 100%;
+                background: StudioTheme.border-hairline;
+            }
+
+            HorizontalLayout {
+                padding-left: StudioTheme.spacing-sm;
+                padding-right: StudioTheme.spacing-sm;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: StudioTheme.spacing-md;
+
+                    Text {
+                        text: root.selection-breadcrumb;
+                        color: StudioTheme.text-primary;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        text: root.status-text;
+                        color: StudioTheme.text-secondary;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: StudioTheme.spacing-md;
+
+                    Text {
+                        text: "X: " + root.cursor-x + "  Y: " + root.cursor-y;
+                        color: StudioTheme.text-secondary;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        text: root.lsp-status;
+                        color: StudioTheme.status-ok;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+
+    
+    if root.dock-drop-zone != "" && root.dock-drop-zone != "float" && root.dock-overlay-w > 0px && root.dock-overlay-h > 0px : Rectangle {
+        x: root.dock-overlay-x;
+        y: root.dock-overlay-y;
+        width: root.dock-overlay-w;
+        height: root.dock-overlay-h;
+        background: #3B82F626;
+        border-width: 2px;
+        border-color: #3B82F6;
+        border-radius: 3px;
+        Text {
+            text: root.dock-overlay-label;
+            color: StudioTheme.text-primary;
+            font-size: 11px;
+            font-weight: 700;
+        }
+    }
+    if root.dock-drop-zone == "float" : Rectangle {
+        x: (root.width - 240px) / 2;
+        y: 52px;
+        width: 240px;
+        height: 32px;
+        border-radius: 6px;
+        background: #232327E6;
+        border-width: 1px;
+        border-color: StudioTheme.selection-border;
+        Text { text: "Release to Float Window"; color: StudioTheme.text-primary; font-size: 11px; font-weight: 600; }
+    }
+
+    
+    if root.dragging-widget != "" : Rectangle {
+        x: root.drag-cursor-x + 12px;
+        y: root.drag-cursor-y + 12px;
+        width: drag-preview-layout.preferred-width + 20px;
+        height: 32px;
+        border-radius: 5px;
+        background: StudioTheme.bg-surface;
+        border-width: 1.5px;
+        border-color: root.drop-target-node-id >= 0 ? #3B82F6 : StudioTheme.selection-border;
+        drop-shadow-blur: 10px;
+        drop-shadow-color: #00000080;
+
+        drag-preview-layout := HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            spacing: 8px;
+            alignment: center;
+
+            Rectangle {
+                width: 8px;
+                height: 8px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 4px;
+                background: root.drop-target-node-id >= 0 ? #3B82F6 : StudioTheme.selection-border;
+            }
+            Text {
+                text: root.dragging-widget;
+                color: StudioTheme.text-primary;
+                font-size: 11px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    MenuBarBuilderDialog {
+        open <=> root.show-menubar-builder;
+        items <=> root.menubar-items;
+        add-top-menu => { root.menubar-add-top(); }
+        add-child-item(id) => { root.menubar-add-item(id); }
+        add-child-submenu(id) => { root.menubar-add-submenu(id); }
+        rename-menu-item(id, title) => { root.menubar-rename-item(id, title); }
+        delete-menu-item(id) => { root.menubar-delete-item(id); }
+        apply-menubar => { root.menubar-apply(); }
+    }
+
+    PaletteEditorDialog {
+        open <=> root.show-palette-editor;
+        dark-mode <=> root.palette-dark-mode;
+        roles <=> root.palette-roles;
+        selected-role <=> root.palette-selected-role;
+        active-state-tab <=> root.palette-state-tab;
+        color-format <=> root.palette-color-format;
+        red <=> root.palette-red;
+        green <=> root.palette-green;
+        blue <=> root.palette-blue;
+        hue <=> root.palette-hue;
+        sat <=> root.palette-sat;
+        val <=> root.palette-val;
+        hex-text <=> root.palette-hex;
+        formatted-readout: root.palette-readout;
+        role-or-state-selected(r, s) => { root.palette-role-or-state-selected(r, s); }
+        rgb-changed(r, g, b) => { root.palette-rgb-changed(r, g, b); }
+        hsv-changed(h, s, v) => { root.palette-hsv-changed(h, s, v); }
+        hex-edited(h) => { root.palette-hex-edited(h); }
+        format-changed(f) => { root.palette-format-changed(f); }
+        theme-mode-toggled(d) => { root.palette-theme-toggled(d); }
+        harmonize-from-base => { root.palette-harmonize-from-base(); }
+        apply-palette => { root.palette-apply(); }
+    }
+
+    if root.show-resource-chooser : ResourceChooserDialog {
+        width: 100%;
+        height: 100%;
+        target-property: root.resource-target-property;
+        edit-mode: root.resource-chooser-edit-mode;
+        assets: root.asset-items;
+        selected-path <=> root.resource-selected-path;
+        close-requested => { root.show-resource-chooser = false; }
+        resource-confirmed(rel) => {
+            root.show-resource-chooser = false;
+            root.resource-chosen(rel);
+        }
+        add-prefix-requested(pfx) => { root.resource-add-prefix(pfx); }
+        add-files-requested(pfx) => { root.resource-add-files(pfx); }
+        remove-resource-requested(rel) => { root.resource-remove-item(rel); }
+        search-changed(q) => { root.resource-filter-changed(q); }
+    }
+    }
+}

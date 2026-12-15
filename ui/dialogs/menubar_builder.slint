@@ -1,0 +1,181 @@
+import { ListView, LineEdit } from "std-widgets.slint";
+import { StudioTheme } from "../theme/tokens.slint";
+
+export struct MenuTreeItem {
+    id: int,
+    depth: int,
+    title: string,
+    shortcut: string,
+    is-submenu: bool,
+    is-separator: bool,
+}
+
+export component MenuBarBuilderDialog inherits Rectangle {
+    in-out property <bool> open: false;
+    in-out property <[MenuTreeItem]> items: [];
+
+    callback add-top-menu();
+    callback add-child-item(int);
+    callback add-child-submenu(int);
+    callback rename-menu-item(int, string);
+    callback delete-menu-item(int);
+    callback apply-menubar();
+
+    visible: root.open;
+    background: #00000099;
+
+    TouchArea {}
+
+    Rectangle {
+        width: 620px;
+        height: 440px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: StudioTheme.bg-panel;
+        border-radius: StudioTheme.radius-md;
+        border-width: 1px;
+        border-color: StudioTheme.border-hairline;
+
+        VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+
+            
+            HorizontalLayout {
+                alignment: space-between;
+                height: 28px;
+
+                Text {
+                    text: "Menu Bar Builder (Cascading Submenus)";
+                    color: StudioTheme.text-primary;
+                    font-size: 14px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+
+                Rectangle {
+                    width: 96px;
+                    height: 26px;
+                    border-radius: 4px;
+                    background: add-top-t.has-hover ? #2563EB : #3B82F6;
+
+                    Text {
+                        text: "+ Top Menu";
+                        color: #FFFFFF;
+                        font-size: 11px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    add-top-t := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.add-top-menu(); }
+                    }
+                }
+            }
+
+            
+            Rectangle {
+                vertical-stretch: 1;
+                background: StudioTheme.bg-canvas;
+                border-radius: 4px;
+                border-width: 1px;
+                border-color: StudioTheme.border-hairline;
+
+                ListView {
+                    for item in root.items : Rectangle {
+                        height: 30px;
+                        background: transparent;
+
+                        HorizontalLayout {
+                            padding-left: 8px + item.depth * 18px;
+                            padding-right: 8px;
+                            spacing: 6px;
+
+                            Text {
+                                width: 52px;
+                                text: item.is-submenu ? "[Menu]" : "[Item]";
+                                color: item.is-submenu ? #3B82F6 : StudioTheme.text-secondary;
+                                font-size: 10px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                            }
+
+                            LineEdit {
+                                horizontal-stretch: 1;
+                                height: 24px;
+                                font-size: 11px;
+                                text: item.title;
+                                accepted(val) => { root.rename-menu-item(item.id, val); }
+                                edited(val) => { root.rename-menu-item(item.id, val); }
+                            }
+
+                            if item.is-submenu : Rectangle {
+                                width: 54px;
+                                height: 22px;
+                                y: 4px;
+                                border-radius: 3px;
+                                background: ai-t.has-hover ? StudioTheme.bg-priority-hover : StudioTheme.bg-priority;
+                                Text { text: "+ Item"; color: StudioTheme.text-primary; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
+                                ai-t := TouchArea { mouse-cursor: pointer; clicked => { root.add-child-item(item.id); } }
+                            }
+
+                            if item.is-submenu : Rectangle {
+                                width: 68px;
+                                height: 22px;
+                                y: 4px;
+                                border-radius: 3px;
+                                background: as-t.has-hover ? StudioTheme.bg-priority-hover : StudioTheme.bg-priority;
+                                Text { text: "+ Submenu"; color: StudioTheme.text-primary; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
+                                as-t := TouchArea { mouse-cursor: pointer; clicked => { root.add-child-submenu(item.id); } }
+                            }
+
+                            Rectangle {
+                                width: 22px;
+                                height: 22px;
+                                y: 4px;
+                                border-radius: 3px;
+                                background: del-t.has-hover ? #EF444444 : StudioTheme.bg-surface;
+                                Text { text: "×"; color: StudioTheme.text-secondary; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                                del-t := TouchArea { mouse-cursor: pointer; clicked => { root.delete-menu-item(item.id); } }
+                            }
+                        }
+                    }
+                }
+            }
+
+            
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                height: 30px;
+
+                Rectangle {
+                    width: 80px;
+                    height: 28px;
+                    border-radius: 4px;
+                    background: cancel-t.has-hover ? StudioTheme.bg-active : StudioTheme.bg-surface;
+                    border-width: 1px;
+                    border-color: StudioTheme.border-hairline;
+                    Text { text: "Cancel"; color: StudioTheme.text-primary; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
+                    cancel-t := TouchArea { mouse-cursor: pointer; clicked => { root.open = false; } }
+                }
+
+                Rectangle {
+                    width: 110px;
+                    height: 28px;
+                    border-radius: 4px;
+                    background: app-t.has-hover ? #2563EB : #3B82F6;
+                    Text { text: "Apply MenuBar"; color: #FFFFFF; font-size: 11px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                    app-t := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.apply-menubar();
+                            root.open = false;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

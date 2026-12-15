@@ -1,0 +1,39 @@
+
+
+export global StudioTheme {
+    
+    in-out property <bool> grey-background-viewer: false;
+
+    
+    out property <color> bg-canvas: root.grey-background-viewer ? #121212 : #121214;
+    out property <color> bg-menubar: root.grey-background-viewer ? #161616 : #161618;
+    out property <color> bg-panel: root.grey-background-viewer ? #1B1B1B : #1B1B1E;
+    out property <color> bg-surface: root.grey-background-viewer ? #232323 : #232327;
+    out property <color> bg-hover: root.grey-background-viewer ? #141414 : #141416;
+    out property <color> bg-active: root.grey-background-viewer ? #2E2E2E : #2E2E34;
+    out property <color> bg-priority: root.grey-background-viewer ? #3A3A3A : #3A3A42;
+    out property <color> bg-priority-hover: root.grey-background-viewer ? #464646 : #46464F;
+    out property <color> border-hairline: root.grey-background-viewer ? #2C2C2C : #2C2C32;
+
+    
+    out property <color> text-primary: root.grey-background-viewer ? #EBEBEB : #EAEAEF;
+    out property <color> text-secondary: root.grey-background-viewer ? #909090 : #8E8E98;
+    out property <color> text-muted: root.grey-background-viewer ? #646464 : #62626B;
+
+    
+    out property <color> selection-border: root.grey-background-viewer ? #D6D6D6 : #D4D4DC;
+    out property <color> selection-handle: #FFFFFF;
+    out property <color> guide-snap: root.grey-background-viewer ? #A1A1A1 : #A1A1AA;
+
+    
+    out property <color> status-ok: root.grey-background-viewer ? #A1A1A1 : #A1A1AA;
+    out property <color> status-warn: root.grey-background-viewer ? #D4D4D4 : #D4D4D8;
+    out property <color> status-error: root.grey-background-viewer ? #F4F4F4 : #F4F4F5;
+
+    
+    out property <length> radius-sm: 3px;
+    out property <length> radius-md: 5px;
+    out property <length> spacing-xs: 4px;
+    out property <length> spacing-sm: 8px;
+    out property <length> spacing-md: 12px;
+}

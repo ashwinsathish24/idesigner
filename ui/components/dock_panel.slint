@@ -1,0 +1,113 @@
+import { StudioTheme } from "../theme/tokens.slint";
+
+export component DockPanel inherits Rectangle {
+    in property <string> title: "PANEL";
+    in property <bool> show-collapse: true;
+    in-out property <bool> collapsed: false;
+    property <bool> did-drag: false;
+
+    callback undock-requested();
+    callback header-drag-moved(length, length);
+    callback header-drag-released(length, length);
+
+    background: StudioTheme.bg-panel;
+    border-radius: 0px;
+    border-width: 1px;
+    border-color: StudioTheme.border-hairline;
+    clip: true;
+
+    VerticalLayout {
+        spacing: 0px;
+
+        
+        Rectangle {
+            height: 24px;
+            background: header-touch.has-hover ? StudioTheme.bg-hover : StudioTheme.bg-panel;
+
+            header-touch := TouchArea {
+                mouse-cursor: self.pressed ? grabbing : grab;
+                pointer-event(ev) => {
+                    if (ev.kind == PointerEventKind.down) {
+                        root.did-drag = false;
+                    } else if (ev.kind == PointerEventKind.move && self.pressed) {
+                        if (root.did-drag || abs(self.mouse-x - self.pressed-x) > 6px || abs(self.mouse-y - self.pressed-y) > 6px) {
+                            root.did-drag = true;
+                            root.header-drag-moved(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                        }
+                    } else if (ev.kind == PointerEventKind.up) {
+                        if (root.did-drag) {
+                            root.did-drag = false;
+                            root.header-drag-released(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                        } else if (root.show-collapse) {
+                            root.collapsed = !root.collapsed;
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                padding-left: StudioTheme.spacing-sm;
+                padding-right: 6px;
+                alignment: space-between;
+
+                Text {
+                    text: root.title;
+                    color: StudioTheme.text-secondary;
+                    font-size: 10px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+
+                HorizontalLayout {
+                    spacing: 4px;
+
+                    
+                    Rectangle {
+                        width: 18px;
+                        height: 18px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 3px;
+                        background: undock-touch.has-hover ? StudioTheme.bg-active : transparent;
+
+                        Image {
+                            width: 12px;
+                            height: 12px;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            source: @image-url("../../assets/icons/external-link.svg");
+                            colorize: StudioTheme.text-secondary;
+                        }
+
+                        undock-touch := TouchArea {
+                            clicked => { root.undock-requested(); }
+                        }
+                    }
+
+                    if root.show-collapse : Image {
+                        width: 12px;
+                        height: 12px;
+                        y: (parent.height - self.height) / 2;
+                        source: root.collapsed ? @image-url("../../assets/icons/chevron-right.svg") : @image-url("../../assets/icons/chevron-down.svg");
+                        colorize: StudioTheme.text-secondary;
+                    }
+                }
+            }
+
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                width: 100%;
+                background: StudioTheme.border-hairline;
+            }
+        }
+
+        
+        Rectangle {
+            visible: !root.collapsed;
+            vertical-stretch: root.collapsed ? 0 : 1;
+            min-height: 0px;
+            clip: true;
+            @children
+        }
+    }
+}

@@ -1,0 +1,424 @@
+import { LineEdit } from "std-widgets.slint";
+import { StudioTheme } from "../theme/tokens.slint";
+
+export component StartScreen inherits Window {
+    title: "slint-designer — Project Setup";
+    no-frame: true;
+    width: 680px;
+    height: 440px;
+    background: transparent;
+
+    in-out property <string> project-name: "";
+    in-out property <string> project-location: "";
+    in-out property <int> selected-template: 0; 
+    in-out property <string> error-message: "";
+
+    property <int> shake-step: 0;
+    property <length> name-shake-x: root.shake-step == 1 ? 6px :
+                                    root.shake-step == 2 ? -6px :
+                                    root.shake-step == 3 ? 4px :
+                                    root.shake-step == 4 ? -4px : 0px;
+
+    shake-timer := Timer {
+        interval: 45ms;
+        running: false;
+        triggered => {
+            if (root.shake-step < 5) {
+                root.shake-step += 1;
+            } else {
+                root.shake-step = 0;
+                self.running = false;
+            }
+        }
+    }
+
+    callback browse-location-requested();
+    callback create-project-requested(string, string, int);
+    callback open-project-requested();
+    callback cancel-requested();
+    callback drag-window(length, length);
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        border-radius: 8px;
+        background: StudioTheme.bg-panel;
+        border-width: 1px;
+        border-color: StudioTheme.border-hairline;
+        clip: true;
+
+        VerticalLayout {
+            spacing: 0px;
+            padding: 0px;
+
+            
+            Rectangle {
+                height: 38px;
+                background: StudioTheme.bg-menubar;
+
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 10px;
+                    alignment: space-between;
+
+                    Text {
+                        text: "slint-designer";
+                        color: StudioTheme.text-primary;
+                        font-size: 13px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+
+                    Rectangle {
+                        width: 26px;
+                        height: 26px;
+                        y: 6px;
+                        border-radius: 4px;
+                        background: close-t.has-hover ? StudioTheme.bg-active : transparent;
+
+                        Text {
+                            text: "×";
+                            color: StudioTheme.text-secondary;
+                            font-size: 16px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        close-t := TouchArea {
+                            clicked => { root.cancel-requested(); }
+                        }
+                    }
+                }
+
+                TouchArea {
+                    width: parent.width - 42px;
+                    height: 100%;
+                    moved => {
+                        if (self.pressed) {
+                            root.drag-window(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y);
+                        }
+                    }
+                }
+
+                Rectangle {
+                    y: parent.height - 1px;
+                    height: 1px;
+                    width: 100%;
+                    background: StudioTheme.border-hairline;
+                }
+            }
+
+            
+            HorizontalLayout {
+                vertical-stretch: 1;
+                spacing: 0px;
+
+                
+                Rectangle {
+                    width: 190px;
+                    background: StudioTheme.bg-menubar;
+
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 10px;
+                        alignment: start;
+
+                        Text {
+                            text: "START";
+                            color: StudioTheme.text-muted;
+                            font-size: 10px;
+                            font-weight: 700;
+                        }
+
+                        Rectangle {
+                            height: 36px;
+                            border-radius: 5px;
+                            background: StudioTheme.bg-active;
+                            border-width: 1px;
+                            border-color: StudioTheme.selection-border;
+
+                            Text {
+                                text: "New Project";
+                                color: StudioTheme.text-primary;
+                                font-size: 12px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        Rectangle {
+                            height: 36px;
+                            border-radius: 5px;
+                            background: open-t.has-hover ? StudioTheme.bg-surface : StudioTheme.bg-panel;
+                            border-width: 1px;
+                            border-color: StudioTheme.border-hairline;
+
+                            Text {
+                                text: "Open Project / File...";
+                                color: StudioTheme.text-primary;
+                                font-size: 12px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            open-t := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.open-project-requested(); }
+                            }
+                        }
+
+                        Rectangle { vertical-stretch: 1; }
+
+                        Text {
+                            text: "Projects save main.slint\nand .settings automatically.";
+                            color: StudioTheme.text-muted;
+                            font-size: 10px;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    Rectangle {
+                        x: parent.width - 1px;
+                        width: 1px;
+                        height: 100%;
+                        background: StudioTheme.border-hairline;
+                    }
+                }
+
+                
+                Rectangle {
+                    horizontal-stretch: 1;
+                    background: StudioTheme.bg-panel;
+
+                    VerticalLayout {
+                        padding: 20px;
+                        spacing: 14px;
+                        alignment: start;
+
+                        Text {
+                            text: "Create New Slint Project";
+                            color: StudioTheme.text-primary;
+                            font-size: 16px;
+                            font-weight: 700;
+                        }
+
+                        
+                        VerticalLayout {
+                            spacing: 4px;
+                            Text {
+                                text: "Project Name";
+                                color: root.shake-step > 0 ? #F87171 : StudioTheme.text-secondary;
+                                font-size: 11px;
+                            }
+                            Rectangle {
+                                height: 30px;
+                                Rectangle {
+                                    x: root.name-shake-x;
+                                    width: parent.width;
+                                    height: 30px;
+                                    LineEdit {
+                                        width: 100%;
+                                        height: 100%;
+                                        font-size: 12px;
+                                        placeholder-text: "Enter project name...";
+                                        text <=> root.project-name;
+                                    }
+                                }
+                            }
+                        }
+
+                        
+                        VerticalLayout {
+                            spacing: 4px;
+                            Text {
+                                text: "Location";
+                                color: StudioTheme.text-secondary;
+                                font-size: 11px;
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                LineEdit {
+                                    horizontal-stretch: 1;
+                                    height: 30px;
+                                    font-size: 12px;
+                                    text <=> root.project-location;
+                                }
+                                Rectangle {
+                                    width: 78px;
+                                    height: 30px;
+                                    border-radius: 4px;
+                                    background: browse-t.has-hover ? StudioTheme.bg-priority-hover : StudioTheme.bg-priority;
+                                    border-width: 1px;
+                                    border-color: StudioTheme.border-hairline;
+
+                                    Text {
+                                        text: "Browse...";
+                                        color: StudioTheme.text-primary;
+                                        font-size: 11px;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    browse-t := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.browse-location-requested(); }
+                                    }
+                                }
+                            }
+                        }
+
+                        
+                        VerticalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: "Template";
+                                color: StudioTheme.text-secondary;
+                                font-size: 11px;
+                            }
+
+                            HorizontalLayout {
+                                spacing: 12px;
+
+                                
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    height: 116px;
+                                    border-radius: 6px;
+                                    background: root.selected-template == 0 ? StudioTheme.bg-active : StudioTheme.bg-surface;
+                                    border-width: root.selected-template == 0 ? 1.5px : 1px;
+                                    border-color: root.selected-template == 0 ? StudioTheme.selection-border : StudioTheme.border-hairline;
+
+                                    VerticalLayout {
+                                        padding: 10px;
+                                        spacing: 8px;
+
+                                        
+                                        Rectangle {
+                                            height: 58px;
+                                            border-radius: 3px;
+                                            background: StudioTheme.bg-canvas;
+                                            border-width: 1px;
+                                            border-color: StudioTheme.border-hairline;
+                                            clip: true;
+
+                                            
+                                            Rectangle {
+                                                x: 0px; y: 0px; width: 100%; height: 14px;
+                                                background: StudioTheme.bg-priority;
+                                            }
+                                            
+                                            Rectangle {
+                                                x: 0px; y: 14px; width: 42px; height: 44px;
+                                                background: StudioTheme.bg-panel;
+                                            }
+                                        }
+
+                                        Text {
+                                            text: "Sidebar-Topbar";
+                                            color: StudioTheme.text-primary;
+                                            font-size: 12px;
+                                            font-weight: 600;
+                                        }
+                                        Text {
+                                            text: "Top bar, sidebar & content area";
+                                            color: StudioTheme.text-muted;
+                                            font-size: 10px;
+                                        }
+                                    }
+
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.selected-template = 0; }
+                                    }
+                                }
+
+                                
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    height: 116px;
+                                    border-radius: 6px;
+                                    background: root.selected-template == 1 ? StudioTheme.bg-active : StudioTheme.bg-surface;
+                                    border-width: root.selected-template == 1 ? 1.5px : 1px;
+                                    border-color: root.selected-template == 1 ? StudioTheme.selection-border : StudioTheme.border-hairline;
+
+                                    VerticalLayout {
+                                        padding: 10px;
+                                        spacing: 8px;
+
+                                        Rectangle {
+                                            height: 58px;
+                                            border-radius: 3px;
+                                            background: StudioTheme.bg-canvas;
+                                            border-width: 1px;
+                                            border-color: StudioTheme.border-hairline;
+                                        }
+
+                                        Text {
+                                            text: "Blank Slate";
+                                            color: StudioTheme.text-primary;
+                                            font-size: 12px;
+                                            font-weight: 600;
+                                        }
+                                        Text {
+                                            text: "Empty AppWindow ready to build";
+                                            color: StudioTheme.text-muted;
+                                            font-size: 10px;
+                                        }
+                                    }
+
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.selected-template = 1; }
+                                    }
+                                }
+                            }
+                        }
+
+                        if root.error-message != "" : Text {
+                            text: root.error-message;
+                            color: #F87171;
+                            font-size: 11px;
+                        }
+
+                        
+                        HorizontalLayout {
+                            alignment: end;
+                            spacing: 8px;
+
+                            Rectangle {
+                                width: 128px;
+                                height: 32px;
+                                border-radius: 5px;
+                                background: create-t.has-hover ? #2563EB : #3B82F6;
+
+                                Text {
+                                    text: "Create Project";
+                                    color: #FFFFFF;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                create-t := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        if (root.project-name == "") {
+                                            root.error-message = "Please enter a project name.";
+                                            root.shake-step = 1;
+                                            shake-timer.running = true;
+                                        } else {
+                                            root.error-message = "";
+                                            root.create-project-requested(
+                                                root.project-name,
+                                                root.project-location,
+                                                root.selected-template,
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

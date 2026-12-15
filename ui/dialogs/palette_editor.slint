@@ -1,0 +1,368 @@
+import { LineEdit, Slider, ListView } from "std-widgets.slint";
+import { StudioTheme } from "../theme/tokens.slint";
+import { IconButton } from "../components/icon_button.slint";
+
+export struct PaletteRoleRow {
+    role: string,
+    active-color: color,
+    inactive-color: color,
+    disabled-color: color,
+}
+
+export component PaletteEditorDialog inherits Rectangle {
+    in-out property <bool> open: false;
+    in-out property <bool> dark-mode: true;
+    in-out property <int> active-state-tab: 0; 
+    in-out property <int> color-format: 0;     
+    in-out property <int> selected-role: 0;
+
+    in-out property <float> red: 234.0;
+    in-out property <float> green: 234.0;
+    in-out property <float> blue: 239.0;
+    in-out property <float> hue: 240.0;       
+    in-out property <float> sat: 0.02;        
+    in-out property <float> val: 0.94;        
+    in-out property <string> hex-text: "#EAEAEF";
+    in-out property <string> formatted-readout: "#EAEAEF";
+
+    in-out property <length> dialog-offset-x: 0px;
+    in-out property <length> dialog-offset-y: 0px;
+
+    in-out property <[PaletteRoleRow]> roles: [
+        { role: "Window", active-color: #18181B, inactive-color: #1B1B1E, disabled-color: #141416 },
+        { role: "WindowText", active-color: #EAEAEF, inactive-color: #A1A1AA, disabled-color: #62626B },
+        { role: "Base", active-color: #232327, inactive-color: #1F1F23, disabled-color: #18181B },
+        { role: "Text", active-color: #EAEAEF, inactive-color: #A1A1AA, disabled-color: #62626B },
+        { role: "Button", active-color: #2E2E34, inactive-color: #26262B, disabled-color: #1E1E22 },
+        { role: "ButtonText", active-color: #EAEAEF, inactive-color: #A1A1AA, disabled-color: #62626B },
+        { role: "Highlight", active-color: #3A3A42, inactive-color: #2E2E34, disabled-color: #232327 },
+    ];
+
+    callback close-requested();
+    callback apply-palette();
+    callback role-or-state-selected(int, int);
+    callback rgb-changed(float, float, float);
+    callback hsv-changed(float, float, float);
+    callback hex-edited(string);
+    callback format-changed(int);
+    callback theme-mode-toggled(bool);
+    callback harmonize-from-base();
+
+    visible: root.open;
+    background: #00000099;
+
+    
+    TouchArea {}
+
+    Rectangle {
+        width: 640px;
+        height: 456px;
+        x: ((parent.width - self.width) / 2 + root.dialog-offset-x).clamp(8px, max(8px, parent.width - self.width - 8px));
+        y: ((parent.height - self.height) / 2 + root.dialog-offset-y).clamp(8px, max(8px, parent.height - self.height - 8px));
+        background: StudioTheme.bg-panel;
+        border-radius: StudioTheme.radius-md;
+        border-width: 1px;
+        border-color: StudioTheme.border-hairline;
+
+        
+        TouchArea {
+            mouse-cursor: self.pressed ? grabbing : default;
+            moved => {
+                if (self.pressed) {
+                    root.dialog-offset-x += (self.mouse-x - self.pressed-x);
+                    root.dialog-offset-y += (self.mouse-y - self.pressed-y);
+                }
+            }
+        }
+
+        VerticalLayout {
+            padding: StudioTheme.spacing-md;
+            spacing: StudioTheme.spacing-sm;
+
+            
+            HorizontalLayout {
+                alignment: space-between;
+                HorizontalLayout {
+                    spacing: 4px;
+                    IconButton {
+                        label: "Active";
+                        active: root.active-state-tab == 0;
+                        clicked => {
+                            root.active-state-tab = 0;
+                            root.role-or-state-selected(root.selected-role, 0);
+                        }
+                    }
+                    IconButton {
+                        label: "Inactive";
+                        active: root.active-state-tab == 1;
+                        clicked => {
+                            root.active-state-tab = 1;
+                            root.role-or-state-selected(root.selected-role, 1);
+                        }
+                    }
+                    IconButton {
+                        label: "Disabled";
+                        active: root.active-state-tab == 2;
+                        clicked => {
+                            root.active-state-tab = 2;
+                            root.role-or-state-selected(root.selected-role, 2);
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    IconButton {
+                        label: "Dark";
+                        active: root.dark-mode;
+                        clicked => {
+                            root.dark-mode = true;
+                            root.theme-mode-toggled(true);
+                        }
+                    }
+                    IconButton {
+                        label: "Light";
+                        active: !root.dark-mode;
+                        clicked => {
+                            root.dark-mode = false;
+                            root.theme-mode-toggled(false);
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    IconButton { label: "HEX"; active: root.color-format == 0; clicked => { root.color-format = 0; root.format-changed(0); } }
+                    IconButton { label: "RGB"; active: root.color-format == 1; clicked => { root.color-format = 1; root.format-changed(1); } }
+                    IconButton { label: "HSL"; active: root.color-format == 2; clicked => { root.color-format = 2; root.format-changed(2); } }
+                    IconButton { label: "HSV"; active: root.color-format == 3; clicked => { root.color-format = 3; root.format-changed(3); } }
+                }
+            }
+
+            
+            HorizontalLayout {
+                vertical-stretch: 1;
+                spacing: StudioTheme.spacing-sm;
+
+                
+                Rectangle {
+                    horizontal-stretch: 1;
+                    background: StudioTheme.bg-surface;
+                    border-radius: StudioTheme.radius-sm;
+                    border-width: 1px;
+                    border-color: StudioTheme.border-hairline;
+
+                    ListView {
+                        for r[idx] in root.roles : Rectangle {
+                            height: 28px;
+                            background: root.selected-role == idx ? StudioTheme.bg-active :
+                                        rtouch.has-hover ? StudioTheme.bg-hover : transparent;
+
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                spacing: 8px;
+
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: r.role;
+                                    color: StudioTheme.text-primary;
+                                    font-size: 11px;
+                                    vertical-alignment: center;
+                                }
+
+                                
+                                Rectangle { width: 18px; height: 18px; y: 5px; border-radius: 3px; border-width: root.active-state-tab == 0 && root.selected-role == idx ? 2px : 1px; border-color: root.active-state-tab == 0 && root.selected-role == idx ? #FFFFFF : StudioTheme.border-hairline; background: r.active-color; }
+                                Rectangle { width: 18px; height: 18px; y: 5px; border-radius: 3px; border-width: root.active-state-tab == 1 && root.selected-role == idx ? 2px : 1px; border-color: root.active-state-tab == 1 && root.selected-role == idx ? #FFFFFF : StudioTheme.border-hairline; background: r.inactive-color; }
+                                Rectangle { width: 18px; height: 18px; y: 5px; border-radius: 3px; border-width: root.active-state-tab == 2 && root.selected-role == idx ? 2px : 1px; border-color: root.active-state-tab == 2 && root.selected-role == idx ? #FFFFFF : StudioTheme.border-hairline; background: r.disabled-color; }
+                            }
+
+                            rtouch := TouchArea {
+                                clicked => {
+                                    root.selected-role = idx;
+                                    root.role-or-state-selected(idx, root.active-state-tab);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                
+                Rectangle {
+                    width: 248px;
+                    background: StudioTheme.bg-surface;
+                    border-radius: StudioTheme.radius-sm;
+                    border-width: 1px;
+                    border-color: StudioTheme.border-hairline;
+
+                    VerticalLayout {
+                        padding: StudioTheme.spacing-sm;
+                        spacing: 6px;
+
+                        
+                        Rectangle {
+                            height: 120px;
+                            border-radius: StudioTheme.radius-sm;
+                            border-width: 1px;
+                            border-color: StudioTheme.border-hairline;
+                            clip: true;
+                            background: @linear-gradient(90deg, #FFFFFF 0%, hsv(root.hue, 1.0, 1.0) 100%);
+
+                            Rectangle {
+                                width: 100%;
+                                height: 100%;
+                                background: @linear-gradient(180deg, #00000000 0%, #000000FF 100%);
+                            }
+
+                            
+                            Rectangle {
+                                width: 10px;
+                                height: 10px;
+                                border-radius: 5px;
+                                border-width: 1.5px;
+                                border-color: #FFFFFF;
+                                background: transparent;
+                                x: root.sat * parent.width - 5px;
+                                y: (1.0 - root.val) * parent.height - 5px;
+                            }
+
+                            sv-touch := TouchArea {
+                                mouse-cursor: crosshair;
+                                pointer-event(ev) => {
+                                    if (ev.kind == PointerEventKind.down || (self.pressed && ev.kind == PointerEventKind.move)) {
+                                        root.sat = (self.mouse-x / self.width).clamp(0.0, 1.0);
+                                        root.val = (1.0 - (self.mouse-y / self.height)).clamp(0.0, 1.0);
+                                        root.hsv-changed(root.hue, root.sat, root.val);
+                                    }
+                                }
+                            }
+                        }
+
+                        
+                        Rectangle {
+                            height: 16px;
+                            border-radius: 3px;
+                            border-width: 1px;
+                            border-color: StudioTheme.border-hairline;
+                            clip: true;
+                            background: @linear-gradient(90deg, #FF0000 0%, #FFFF00 17%, #00FF00 33%, #00FFFF 50%, #0000FF 67%, #FF00FF 83%, #FF0000 100%);
+
+                            Rectangle {
+                                width: 4px;
+                                height: 100%;
+                                background: #FFFFFF;
+                                border-width: 1px;
+                                border-color: #000000;
+                                x: ((root.hue / 360.0) * parent.width - 2px).clamp(0px, parent.width - 4px);
+                            }
+
+                            hue-touch := TouchArea {
+                                mouse-cursor: ew-resize;
+                                pointer-event(ev) => {
+                                    if (ev.kind == PointerEventKind.down || (self.pressed && ev.kind == PointerEventKind.move)) {
+                                        root.hue = ((self.mouse-x / self.width) * 360.0).clamp(0.0, 359.9);
+                                        root.hsv-changed(root.hue, root.sat, root.val);
+                                    }
+                                }
+                            }
+                        }
+
+                        
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Rectangle {
+                                width: 42px;
+                                height: 26px;
+                                border-radius: StudioTheme.radius-sm;
+                                border-width: 1px;
+                                border-color: StudioTheme.border-hairline;
+                                background: rgb(Math.round(root.red), Math.round(root.green), Math.round(root.blue));
+                            }
+                            LineEdit {
+                                horizontal-stretch: 1;
+                                height: 26px;
+                                font-size: 11px;
+                                text <=> root.hex-text;
+                                placeholder-text: "#RRGGBB";
+                                accepted(val) => { root.hex-edited(val); }
+                            }
+                        }
+
+                        Text {
+                            text: root.formatted-readout;
+                            color: StudioTheme.text-secondary;
+                            font-size: 10px;
+                        }
+
+                        
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Text { width: 16px; text: "R"; color: StudioTheme.text-secondary; font-size: 11px; vertical-alignment: center; }
+                            Slider {
+                                horizontal-stretch: 1;
+                                minimum: 0;
+                                maximum: 255;
+                                value <=> root.red;
+                                changed(v) => { root.rgb-changed(v, root.green, root.blue); }
+                            }
+                            Text { width: 26px; text: Math.round(root.red); color: StudioTheme.text-secondary; font-size: 10px; vertical-alignment: center; horizontal-alignment: right; }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Text { width: 16px; text: "G"; color: StudioTheme.text-secondary; font-size: 11px; vertical-alignment: center; }
+                            Slider {
+                                horizontal-stretch: 1;
+                                minimum: 0;
+                                maximum: 255;
+                                value <=> root.green;
+                                changed(v) => { root.rgb-changed(root.red, v, root.blue); }
+                            }
+                            Text { width: 26px; text: Math.round(root.green); color: StudioTheme.text-secondary; font-size: 10px; vertical-alignment: center; horizontal-alignment: right; }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Text { width: 16px; text: "B"; color: StudioTheme.text-secondary; font-size: 11px; vertical-alignment: center; }
+                            Slider {
+                                horizontal-stretch: 1;
+                                minimum: 0;
+                                maximum: 255;
+                                value <=> root.blue;
+                                changed(v) => { root.rgb-changed(root.red, root.green, v); }
+                            }
+                            Text { width: 26px; text: Math.round(root.blue); color: StudioTheme.text-secondary; font-size: 10px; vertical-alignment: center; horizontal-alignment: right; }
+                        }
+                    }
+                }
+            }
+
+            
+            HorizontalLayout {
+                alignment: space-between;
+                IconButton {
+                    label: "Harmonize from Base";
+                    clicked => {
+                        root.harmonize-from-base();
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    IconButton {
+                        has-icon: true;
+                        icon: @image-url("../../assets/icons/x.svg");
+                        label: "Cancel";
+                        clicked => {
+                            root.open = false;
+                            root.close-requested();
+                        }
+                    }
+                    IconButton {
+                        label: "Apply";
+                        priority: true;
+                        clicked => {
+                            root.apply-palette();
+                            root.open = false;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

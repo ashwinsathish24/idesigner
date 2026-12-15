@@ -1,0 +1,60 @@
+import { StudioTheme } from "../theme/tokens.slint";
+
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <string> label: "";
+    in property <bool> active: false;
+    in property <bool> priority: false;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 26px;
+    horizontal-stretch: 0;
+    preferred-width: root.label == "" ? 28px : content.preferred-width;
+    min-width: root.label == "" ? 28px : max(52px, content.min-width);
+    border-radius: StudioTheme.radius-sm;
+    background: !root.enabled ? transparent :
+                root.priority ? (touch.has-hover ? StudioTheme.bg-priority-hover : StudioTheme.bg-priority) :
+                root.active ? StudioTheme.bg-active :
+                touch.pressed ? StudioTheme.bg-hover :
+                touch.has-hover ? StudioTheme.bg-hover : transparent;
+
+    if root.has-icon && root.label == "" : Image {
+        width: 15px;
+        height: 15px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        source: root.icon;
+        colorize: !root.enabled ? StudioTheme.text-muted : StudioTheme.text-primary;
+    }
+
+    content := HorizontalLayout {
+        visible: root.label != "";
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 6px;
+        alignment: center;
+
+        if root.has-icon : Image {
+            width: 14px;
+            height: 14px;
+            y: (parent.height - self.height) / 2;
+            source: root.icon;
+            colorize: !root.enabled ? StudioTheme.text-muted : StudioTheme.text-primary;
+        }
+
+        Text {
+            text: root.label;
+            color: !root.enabled ? StudioTheme.text-muted : StudioTheme.text-primary;
+            font-size: 11px;
+            font-weight: root.priority ? 600 : 500;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}

@@ -1,0 +1,869 @@
+import { StudioTheme } from "../theme/tokens.slint";
+
+export struct CanvasElement {
+    node-id: int,
+    depth: int,
+    element-type: string,
+    label: string,
+    is-layout: bool,
+    is-container: bool,
+    selected: bool,
+    slot-role: int, 
+    x: float,
+    y: float,
+    width: float,
+    height: float,
+}
+
+export component FormEditor inherits Rectangle {
+    in property <image> preview-image;
+    in property <bool> has-preview: false;
+    in property <bool> has-compile-error: false;
+    in property <bool> snap-to-grid: true;
+    in property <bool> slots-mode: false;
+    in property <int> slots-step: 0; 
+    in property <bool> slot-action-popover-visible: false;
+    in property <[string]> slot-available-actions: [];
+    in property <bool> slot-popover-visible: false;
+    in property <float> slot-popover-x: 0.0;
+    in property <float> slot-popover-y: 0.0;
+    in property <[string]> slot-target-modes: [];
+    in-out property <string> slot-selected-mode: "";
+    in property <[CanvasElement]> elements: [];
+    in property <string> dragging-widget: "";
+    in property <int> drop-target-node-id: -1;
+    in property <bool> drop-indicator-visible: false;
+    in property <float> drop-indicator-x: 0.0;
+    in property <float> drop-indicator-y: 0.0;
+    in property <float> drop-indicator-w: 0.0;
+    in property <float> drop-indicator-h: 0.0;
+    in-out property <int> hovered-node-id: -1;
+    in property <int> selected-node-id: -1;
+    in property <string> window-title: "AppWindow";
+    in property <float> artboard-width: 480.0;
+    in property <float> artboard-height: 360.0;
+    in property <int> zoom-percent: 100;
+    in-out property <bool> inline-edit-active: false;
+    in-out property <int> inline-edit-node-id: -1;
+    in-out property <string> inline-edit-text: "";
+    in-out property <float> inline-edit-x: 0.0;
+    in-out property <float> inline-edit-y: 0.0;
+    in-out property <float> inline-edit-w: 120.0;
+    in-out property <float> inline-edit-h: 28.0;
+
+    out property <length> artboard-abs-x: artboard.absolute-position.x;
+    out property <length> artboard-abs-y: artboard.absolute-position.y;
+    out property <length> artboard-abs-w: artboard.width;
+    out property <length> artboard-abs-h: artboard.height;
+    out property <float> zoom-scale: max(0.25, root.zoom-percent / 100.0);
+
+    callback canvas-pointer-moved(int, int);
+    callback canvas-pointer-pressed(int, int);
+    callback canvas-double-clicked(int, int);
+    callback inline-edit-committed(int, string);
+    callback canvas-element-dragged(int, int, int, int, int);
+    callback canvas-element-drag-moved(int, int, int);
+    callback canvas-element-resized(int, int, int, int, int);
+    callback element-selected(int);
+    callback element-moved(int, int, int);
+    callback widget-dropped-at(string, int, int, bool);
+    callback viewport-resized(int, int);
+    callback zoom-in-requested();
+    callback zoom-out-requested();
+    callback zoom-reset-requested();
+    callback slot-element-clicked(int, int);
+    callback slot-action-picked(string);
+    callback slot-mode-picked(string);
+
+    property <int> press-mx: 0;
+    property <int> press-my: 0;
+    property <bool> is-dragging-el: false;
+    property <bool> is-panning: false;
+    in-out property <length> pan-x: 0px;
+    in-out property <length> pan-y: 0px;
+    property <length> pan-origin-x: 0px;
+    property <length> pan-origin-y: 0px;
+    property <length> pan-press-x: 0px;
+    property <length> pan-press-y: 0px;
+    property <bool> is-resizing-el: false;
+    property <bool> is-resizing-artboard: false;
+    property <int> artboard-preview-w: 480;
+    property <int> artboard-preview-h: 360;
+    property <int> resize-preview-x: 0;
+    property <int> resize-preview-y: 0;
+    property <int> resize-preview-w: 0;
+    property <int> resize-preview-h: 0;
+    property <float> drag-artboard-w: root.artboard-width;
+    property <float> drag-artboard-h: root.artboard-height;
+
+    background: StudioTheme.bg-canvas;
+    clip: true;
+
+    
+    bg-touch := TouchArea {
+        mouse-cursor: root.is-panning ? grabbing : default;
+        pointer-event(ev) => {
+            if (ev.button == PointerEventButton.middle) {
+                if (ev.kind == PointerEventKind.down) {
+                    root.is-panning = true;
+                    root.pan-origin-x = root.pan-x;
+                    root.pan-origin-y = root.pan-y;
+                    root.pan-press-x = self.absolute-position.x + self.mouse-x;
+                    root.pan-press-y = self.absolute-position.y + self.mouse-y;
+                } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
+                    root.is-panning = false;
+                }
+            } else if (ev.kind == PointerEventKind.move && root.is-panning) {
+                root.pan-x = root.pan-origin-x + ((self.absolute-position.x + self.mouse-x) - root.pan-press-x);
+                root.pan-y = root.pan-origin-y + ((self.absolute-position.y + self.mouse-y) - root.pan-press-y);
+            } else if (ev.kind == PointerEventKind.cancel) {
+                root.is-panning = false;
+            } else if (!root.slots-mode && ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) {
+                root.canvas-pointer-pressed(-1, -1);
+            }
+        }
+        scroll-event(ev) => {
+            if (ev.modifiers.control) {
+                if (ev.delta-y > 0px) {
+                    root.zoom-in-requested();
+                } else if (ev.delta-y < 0px) {
+                    root.zoom-out-requested();
+                }
+                return accept;
+            }
+            reject
+        }
+    }
+
+    
+    if root.snap-to-grid : Rectangle {
+        width: 100%;
+        height: 100%;
+        opacity: 0.16;
+        for i in 80 : Rectangle {
+            x: i * 24px * root.zoom-scale;
+            y: 0px;
+            width: 1px;
+            height: 100%;
+            background: StudioTheme.border-hairline;
+        }
+        for j in 60 : Rectangle {
+            x: 0px;
+            y: j * 24px * root.zoom-scale;
+            width: 100%;
+            height: 1px;
+            background: StudioTheme.border-hairline;
+        }
+    }
+
+    
+    HorizontalLayout {
+        x: artboard.x;
+        y: artboard.y - 22px;
+        width: artboard.width;
+        height: 18px;
+        alignment: space-between;
+
+        Text {
+            text: root.window-title;
+            color: StudioTheme.text-secondary;
+            font-size: 11px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        Text {
+            text: Math.round(root.artboard-width) + " x " + Math.round(root.artboard-height);
+            color: StudioTheme.text-muted;
+            font-size: 10px;
+            vertical-alignment: center;
+        }
+    }
+
+    
+    artboard := Rectangle {
+        width: root.artboard-width * 1px * root.zoom-scale;
+        height: root.artboard-height * 1px * root.zoom-scale;
+        x: max(24px, (root.width - self.width) / 2) + root.pan-x;
+        y: max(32px, (root.height - self.height) / 2) + root.pan-y;
+        background: StudioTheme.bg-panel;
+        border-width: 1px;
+        border-color: root.dragging-widget != "" ? #3B82F6 : StudioTheme.border-hairline;
+        drop-shadow-blur: 18px;
+        drop-shadow-color: #00000066;
+
+        
+        if root.has-preview : Image {
+            x: 0px;
+            y: 0px;
+            width: 100%;
+            height: 100%;
+            source: root.preview-image;
+            image-fit: fill;
+            image-rendering: smooth;
+        }
+
+        if !root.has-preview : Text {
+            text: root.has-compile-error ? "Compile error - check Diagnostics" : "Rendering preview...";
+            color: StudioTheme.text-secondary;
+            font-size: 12px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        
+        for el in root.elements : Rectangle {
+            x: el.x * 1px * root.zoom-scale;
+            y: el.y * 1px * root.zoom-scale;
+            width: max(2px, el.width * 1px * root.zoom-scale);
+            height: max(2px, el.height * 1px * root.zoom-scale);
+            visible: el.width > 0 && el.height > 0 && ((!root.slots-mode && (el.selected
+                || (root.dragging-widget == "" && !root.is-resizing-el && !root.is-dragging-el && el.node-id == root.hovered-node-id && el.node-id != root.selected-node-id && el.depth > 0)
+                || ((root.dragging-widget != "" || root.is-dragging-el) && (el.node-id == root.drop-target-node-id || (root.dragging-widget != "" && el.is-container)))))
+                || (root.slots-mode && (el.slot-role > 0 || el.node-id == root.hovered-node-id)));
+            background: el.slot-role == 1 ? #3B82F626 :
+                        el.slot-role == 2 ? #10B98126 :
+                        el.node-id == root.drop-target-node-id ? #3B82F61A :
+                        ((!el.selected || root.slots-mode) && el.node-id == root.hovered-node-id && root.dragging-widget == "") ? #3B82F614 :
+                        transparent;
+            border-width: el.slot-role > 0 ? 2px :
+                          el.node-id == root.drop-target-node-id ? 1.5px :
+                          el.selected ? 1.5px :
+                          ((!el.selected || root.slots-mode) && el.node-id == root.hovered-node-id && root.dragging-widget == "") ? 1px :
+                          (root.dragging-widget != "" && el.is-container) ? 1px :
+                          el.element-type == "Spacer" ? 1px : 0px;
+            border-color: el.slot-role == 1 ? #3B82F6 :
+                          el.slot-role == 2 ? #10B981 :
+                          el.node-id == root.drop-target-node-id ? #3B82F6 :
+                          el.selected ? StudioTheme.selection-border :
+                          ((!el.selected || root.slots-mode) && el.node-id == root.hovered-node-id && root.dragging-widget == "") ? #3B82F688 :
+                          el.element-type == "Spacer" ? #3B82F640 :
+                          StudioTheme.border-hairline;
+
+            
+            if el.selected : Rectangle {
+                x: 0px;
+                y: parent.y > 16px ? -15px : 0px;
+                width: tag-txt.preferred-width + 8px;
+                height: 15px;
+                border-radius: 2px;
+                background: StudioTheme.selection-border;
+
+                tag-txt := Text {
+                    text: el.element-type;
+                    color: StudioTheme.bg-canvas;
+                    font-size: 9px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            
+            if el.selected && root.is-dragging-el : Rectangle {
+                property <int> raw-dx: Math.round(canvas-touch.mouse-x / 1px / root.zoom-scale) - root.press-mx;
+                property <int> raw-dy: Math.round(canvas-touch.mouse-y / 1px / root.zoom-scale) - root.press-my;
+                property <int> snap-dx: root.snap-to-grid ? Math.round((el.x + raw-dx) / 8.0) * 8 - Math.round(el.x) : raw-dx;
+                property <int> snap-dy: root.snap-to-grid ? Math.round((el.y + raw-dy) / 8.0) * 8 - Math.round(el.y) : raw-dy;
+                x: snap-dx * 1px * root.zoom-scale;
+                y: snap-dy * 1px * root.zoom-scale;
+                width: parent.width;
+                height: parent.height;
+                border-width: 1.5px;
+                border-color: #3B82F6;
+                background: #3B82F61A;
+            }
+        }
+
+        
+        if (root.dragging-widget != "" || root.is-dragging-el) && root.drop-indicator-visible : Rectangle {
+            x: root.drop-indicator-x * 1px * root.zoom-scale;
+            y: root.drop-indicator-y * 1px * root.zoom-scale;
+            width: max(3px, root.drop-indicator-w * 1px * root.zoom-scale);
+            height: max(3px, root.drop-indicator-h * 1px * root.zoom-scale);
+            border-radius: 1.5px;
+            background: #3B82F6;
+
+            Rectangle {
+                x: -3px;
+                y: -3px;
+                width: 8px;
+                height: 8px;
+                border-radius: 4px;
+                background: #3B82F6;
+            }
+            Rectangle {
+                x: parent.width - 5px;
+                y: parent.height - 5px;
+                width: 8px;
+                height: 8px;
+                border-radius: 4px;
+                background: #3B82F6;
+            }
+        }
+
+        
+        canvas-touch := TouchArea {
+            mouse-cursor: root.is-panning ? grabbing :
+                          root.dragging-widget != "" ? copy :
+                          root.is-dragging-el ? grabbing :
+                          root.hovered-node-id > 0 ? pointer : crosshair;
+            scroll-event(ev) => {
+                if (ev.modifiers.control) {
+                    if (ev.delta-y > 0px) {
+                        root.zoom-in-requested();
+                    } else if (ev.delta-y < 0px) {
+                        root.zoom-out-requested();
+                    }
+                    return accept;
+                }
+                reject
+            }
+            double-clicked => {
+                if (!root.slots-mode) {
+                    root.canvas-double-clicked(
+                        Math.round(self.mouse-x / 1px / root.zoom-scale),
+                        Math.round(self.mouse-y / 1px / root.zoom-scale),
+                    );
+                }
+            }
+            pointer-event(ev) => {
+                let mx = Math.round(self.mouse-x / 1px / root.zoom-scale);
+                let my = Math.round(self.mouse-y / 1px / root.zoom-scale);
+                if (ev.button == PointerEventButton.middle) {
+                    if (ev.kind == PointerEventKind.down) {
+                        root.is-panning = true;
+                        root.pan-origin-x = root.pan-x;
+                        root.pan-origin-y = root.pan-y;
+                        root.pan-press-x = self.absolute-position.x + self.mouse-x;
+                        root.pan-press-y = self.absolute-position.y + self.mouse-y;
+                    } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
+                        root.is-panning = false;
+                    }
+                } else if (ev.kind == PointerEventKind.move && root.is-panning) {
+                    root.pan-x = root.pan-origin-x + ((self.absolute-position.x + self.mouse-x) - root.pan-press-x);
+                    root.pan-y = root.pan-origin-y + ((self.absolute-position.y + self.mouse-y) - root.pan-press-y);
+                } else if (ev.kind == PointerEventKind.move) {
+                    if (!root.slots-mode && self.pressed && root.selected-node-id > 0 && (abs(mx - root.press-mx) > 4 || abs(my - root.press-my) > 4)) {
+                        root.is-dragging-el = true;
+                    }
+                    if (root.is-dragging-el && root.selected-node-id > 0) {
+                        root.canvas-element-drag-moved(root.selected-node-id, mx, my);
+                    } else {
+                        root.canvas-pointer-moved(mx, my);
+                    }
+                } else if (ev.kind == PointerEventKind.down) {
+                    if (root.inline-edit-active) {
+                        root.inline-edit-committed(root.inline-edit-node-id, root.inline-edit-text);
+                        root.inline-edit-active = false;
+                    }
+                    root.press-mx = mx;
+                    root.press-my = my;
+                    root.is-dragging-el = false;
+                    
+                    
+                    if (root.slots-mode && ev.button == PointerEventButton.left && ev.modifiers.control) {
+                        root.slot-element-clicked(mx, my);
+                    } else {
+                        root.canvas-pointer-pressed(mx, my);
+                    }
+                } else if (ev.kind == PointerEventKind.up) {
+                    if (root.slots-mode) {
+                        root.is-dragging-el = false;
+                    } else if (root.dragging-widget != "") {
+                        root.widget-dropped-at(root.dragging-widget, mx, my, ev.modifiers.control);
+                    } else if (root.is-dragging-el && root.selected-node-id > 0) {
+                        root.is-dragging-el = false;
+                        root.canvas-element-dragged(root.selected-node-id, mx - root.press-mx, my - root.press-my, mx, my);
+                    } else {
+                        root.is-dragging-el = false;
+                    }
+                } else if (ev.kind == PointerEventKind.cancel) {
+                    root.is-dragging-el = false;
+                    root.is-panning = false;
+                    root.hovered-node-id = -1;
+                }
+            }
+            changed has-hover => {
+                if (!self.has-hover) {
+                    root.hovered-node-id = -1;
+                }
+            }
+        }
+
+        
+        for el in root.elements : Rectangle {
+            x: el.x * 1px * root.zoom-scale;
+            y: el.y * 1px * root.zoom-scale;
+            width: max(4px, el.width * 1px * root.zoom-scale);
+            height: max(4px, el.height * 1px * root.zoom-scale);
+            visible: !root.slots-mode && el.selected && root.dragging-widget == "";
+
+            
+            if root.is-resizing-el : Rectangle {
+                x: (root.resize-preview-x - el.x) * 1px * root.zoom-scale;
+                y: (root.resize-preview-y - el.y) * 1px * root.zoom-scale;
+                width: max(8px, root.resize-preview-w * 1px * root.zoom-scale);
+                height: max(8px, root.resize-preview-h * 1px * root.zoom-scale);
+                border-width: 1.5px;
+                border-color: #3B82F6;
+                background: #3B82F61A;
+            }
+
+            
+            Rectangle {
+                x: -4px; y: -4px; width: 8px; height: 8px;
+                background: StudioTheme.selection-handle; border-width: 1px; border-color: StudioTheme.selection-border;
+                TouchArea {
+                    mouse-cursor: nwse-resize;
+                    pointer-event(ev) => {
+                        let dx = Math.round((self.mouse-x - self.pressed-x) / 1px / root.zoom-scale);
+                        let dy = Math.round((self.mouse-y - self.pressed-y) / 1px / root.zoom-scale);
+                        if (ev.kind == PointerEventKind.down) {
+                            root.is-resizing-el = true;
+                            root.resize-preview-x = Math.round(el.x); root.resize-preview-y = Math.round(el.y);
+                            root.resize-preview-w = Math.round(el.width); root.resize-preview-h = Math.round(el.height);
+                        } else if (ev.kind == PointerEventKind.move && self.pressed) {
+                            let nw = max(16, Math.round(el.width) - dx);
+                            let nh = max(16, Math.round(el.height) - dy);
+                            root.resize-preview-x = Math.round(el.x) + (Math.round(el.width) - nw);
+                            root.resize-preview-y = Math.round(el.y) + (Math.round(el.height) - nh);
+                            root.resize-preview-w = nw; root.resize-preview-h = nh;
+                        } else if (ev.kind == PointerEventKind.up) {
+                            root.is-resizing-el = false;
+                            root.canvas-element-resized(el.node-id, root.resize-preview-x, root.resize-preview-y, root.resize-preview-w, root.resize-preview-h);
+                        }
+                    }
+                }
+            }
+            
+            Rectangle {
+                x: (parent.width - 8px) / 2; y: -4px; width: 8px; height: 8px;
+                background: StudioTheme.selection-handle; border-width: 1px; border-color: StudioTheme.selection-border;
+                TouchArea {
+                    mouse-cursor: ns-resize;
+                    pointer-event(ev) => {
+                        let dy = Math.round((self.mouse-y - self.pressed-y) / 1px / root.zoom-scale);
+                        if (ev.kind == PointerEventKind.down) {
+                            root.is-resizing-el = true;
+                            root.resize-preview-x = Math.round(el.x); root.resize-preview-y = Math.round(el.y);
+                            root.resize-preview-w = Math.round(el.width); root.resize-preview-h = Math.round(el.height);
+                        } else if (ev.kind == PointerEventKind.move && self.pressed) {
+                            let nh = max(16, Math.round(el.height) - dy);
+                            root.resize-preview-y = Math.round(el.y) + (Math.round(el.height) - nh);
+                            root.resize-preview-h = nh;
+                        } else if (ev.kind == PointerEventKind.up) {
+                            root.is-resizing-el = false;
+                            root.canvas-element-resized(el.node-id, root.resize-preview-x, root.resize-preview-y, root.resize-preview-w, root.resize-preview-h);
+                        }
+                    }
+                }
+            }
+            
+            Rectangle {
+                x: parent.width - 4px; y: -4px; width: 8px; height: 8px;
+                background: StudioTheme.selection-handle; border-width: 1px; border-color: StudioTheme.selection-border;
+                TouchArea {
+                    mouse-cursor: nesw-resize;
+                    pointer-event(ev) => {
+                        let dx = Math.round((self.mouse-x - self.pressed-x) / 1px / root.zoom-scale);
+                        let dy = Math.round((self.mouse-y - self.pressed-y) / 1px / root.zoom-scale);
+                        if (ev.kind == PointerEventKind.down) {
+                            root.is-resizing-el = true;
+                            root.resize-preview-x = Math.round(el.x); root.resize-preview-y = Math.round(el.y);
+                            root.resize-preview-w = Math.round(el.width); root.resize-preview-h = Math.round(el.height);
+                        } else if (ev.kind == PointerEventKind.move && self.pressed) {
+                            let nh = max(16, Math.round(el.height) - dy);
+                            root.resize-preview-y = Math.round(el.y) + (Math.round(el.height) - nh);
+                            root.resize-preview-w = max(16, Math.round(el.width) + dx);
+                            root.resize-preview-h = nh;
+                        } else if (ev.kind == PointerEventKind.up) {
+                            root.is-resizing-el = false;
+                            root.canvas-element-resized(el.node-id, root.resize-preview-x, root.resize-preview-y, root.resize-preview-w, root.resize-preview-h);
+                        }
+                    }
+                }
+            }
+            
+            Rectangle {
+                x: parent.width - 4px; y: (parent.height - 8px) / 2; width: 8px; height: 8px;
+                background: StudioTheme.selection-handle; border-width: 1px; border-color: StudioTheme.selection-border;
+                TouchArea {
+                    mouse-cursor: ew-resize;
+                    pointer-event(ev) => {
+                        let dx = Math.round((self.mouse-x - self.pressed-x) / 1px / root.zoom-scale);
+                        if (ev.kind == PointerEventKind.down) {
+                            root.is-resizing-el = true;
+                            root.resize-preview-x = Math.round(el.x); root.resize-preview-y = Math.round(el.y);
+                            root.resize-preview-w = Math.round(el.width); root.resize-preview-h = Math.round(el.height);
+                        } else if (ev.kind == PointerEventKind.move && self.pressed) {
+                            root.resize-preview-w = max(16, Math.round(el.width) + dx);
+                        } else if (ev.kind == PointerEventKind.up) {
+                            root.is-resizing-el = false;
+                            root.canvas-element-resized(el.node-id, root.resize-preview-x, root.resize-preview-y, root.resize-preview-w, root.resize-preview-h);
+                        }
+                    }
+                }
+            }
+            
+            Rectangle {
+                x: parent.width - 4px; y: parent.height - 4px; width: 8px; height: 8px;
+                background: StudioTheme.selection-handle; border-width: 1px; border-color: StudioTheme.selection-border;
+                TouchArea {
+                    mouse-cursor: nwse-resize;
+                    pointer-event(ev) => {
+                        let dx = Math.round((self.mouse-x - self.pressed-x) / 1px / root.zoom-scale);
+                        let dy = Math.round((self.mouse-y - self.pressed-y) / 1px / root.zoom-scale);
+                        if (ev.kind == PointerEventKind.down) {
+                            root.is-resizing-el = true;
+                            root.resize-preview-x = Math.round(el.x); root.resize-preview-y = Math.round(el.y);
+                            root.resize-preview-w = Math.round(el.width); root.resize-preview-h = Math.round(el.height);
+                        } else if (ev.kind == PointerEventKind.move && self.pressed) {
+                            root.resize-preview-w = max(16, Math.round(el.width) + dx);
+                            root.resize-preview-h = max(16, Math.round(el.height) + dy);
+                        } else if (ev.kind == PointerEventKind.up) {
+                            root.is-resizing-el = false;
+                            root.canvas-element-resized(el.node-id, root.resize-preview-x, root.resize-preview-y, root.resize-preview-w, root.resize-preview-h);
+                        }
+                    }
+                }
+            }
+            
+            Rectangle {
+                x: (parent.width - 8px) / 2; y: parent.height - 4px; width: 8px; height: 8px;
+                background: StudioTheme.selection-handle; border-width: 1px; border-color: StudioTheme.selection-border;
+                TouchArea {
+                    mouse-cursor: ns-resize;
+                    pointer-event(ev) => {
+                        let dy = Math.round((self.mouse-y - self.pressed-y) / 1px / root.zoom-scale);
+                        if (ev.kind == PointerEventKind.down) {
+                            root.is-resizing-el = true;
+                            root.resize-preview-x = Math.round(el.x); root.resize-preview-y = Math.round(el.y);
+                            root.resize-preview-w = Math.round(el.width); root.resize-preview-h = Math.round(el.height);
+                        } else if (ev.kind == PointerEventKind.move && self.pressed) {
+                            root.resize-preview-h = max(16, Math.round(el.height) + dy);
+                        } else if (ev.kind == PointerEventKind.up) {
+                            root.is-resizing-el = false;
+                            root.canvas-element-resized(el.node-id, root.resize-preview-x, root.resize-preview-y, root.resize-preview-w, root.resize-preview-h);
+                        }
+                    }
+                }
+            }
+            
+            Rectangle {
+                x: -4px; y: parent.height - 4px; width: 8px; height: 8px;
+                background: StudioTheme.selection-handle; border-width: 1px; border-color: StudioTheme.selection-border;
+                TouchArea {
+                    mouse-cursor: nesw-resize;
+                    pointer-event(ev) => {
+                        let dx = Math.round((self.mouse-x - self.pressed-x) / 1px / root.zoom-scale);
+                        let dy = Math.round((self.mouse-y - self.pressed-y) / 1px / root.zoom-scale);
+                        if (ev.kind == PointerEventKind.down) {
+                            root.is-resizing-el = true;
+                            root.resize-preview-x = Math.round(el.x); root.resize-preview-y = Math.round(el.y);
+                            root.resize-preview-w = Math.round(el.width); root.resize-preview-h = Math.round(el.height);
+                        } else if (ev.kind == PointerEventKind.move && self.pressed) {
+                            let nw = max(16, Math.round(el.width) - dx);
+                            root.resize-preview-x = Math.round(el.x) + (Math.round(el.width) - nw);
+                            root.resize-preview-w = nw;
+                            root.resize-preview-h = max(16, Math.round(el.height) + dy);
+                        } else if (ev.kind == PointerEventKind.up) {
+                            root.is-resizing-el = false;
+                            root.canvas-element-resized(el.node-id, root.resize-preview-x, root.resize-preview-y, root.resize-preview-w, root.resize-preview-h);
+                        }
+                    }
+                }
+            }
+            
+            Rectangle {
+                x: -4px; y: (parent.height - 8px) / 2; width: 8px; height: 8px;
+                background: StudioTheme.selection-handle; border-width: 1px; border-color: StudioTheme.selection-border;
+                TouchArea {
+                    mouse-cursor: ew-resize;
+                    pointer-event(ev) => {
+                        let dx = Math.round((self.mouse-x - self.pressed-x) / 1px / root.zoom-scale);
+                        if (ev.kind == PointerEventKind.down) {
+                            root.is-resizing-el = true;
+                            root.resize-preview-x = Math.round(el.x); root.resize-preview-y = Math.round(el.y);
+                            root.resize-preview-w = Math.round(el.width); root.resize-preview-h = Math.round(el.height);
+                        } else if (ev.kind == PointerEventKind.move && self.pressed) {
+                            let nw = max(16, Math.round(el.width) - dx);
+                            root.resize-preview-x = Math.round(el.x) + (Math.round(el.width) - nw);
+                            root.resize-preview-w = nw;
+                        } else if (ev.kind == PointerEventKind.up) {
+                            root.is-resizing-el = false;
+                            root.canvas-element-resized(el.node-id, root.resize-preview-x, root.resize-preview-y, root.resize-preview-w, root.resize-preview-h);
+                        }
+                    }
+                }
+            }
+        }
+
+        
+        if root.is-resizing-artboard : Rectangle {
+            x: 0px;
+            y: 0px;
+            width: root.artboard-preview-w * 1px * root.zoom-scale;
+            height: root.artboard-preview-h * 1px * root.zoom-scale;
+            border-width: 1.5px;
+            border-color: #3B82F6;
+            background: #3B82F614;
+        }
+
+        
+        if root.inline-edit-active : Rectangle {
+            x: root.inline-edit-x * 1px * root.zoom-scale;
+            y: root.inline-edit-y * 1px * root.zoom-scale;
+            width: max(80px, root.inline-edit-w * 1px * root.zoom-scale);
+            height: max(26px, root.inline-edit-h * 1px * root.zoom-scale);
+            border-radius: 0px;
+            background: #1E1E24E6;
+            border-width: 1px;
+            border-color: #3B82F6;
+
+            FocusScope {
+                width: 100%;
+                height: 100%;
+                key-pressed(ev) => {
+                    if (ev.text == Key.Escape) {
+                        root.inline-edit-active = false;
+                        return accept;
+                    }
+                    reject
+                }
+
+                inline-input := TextInput {
+                    x: 8px;
+                    y: 0px;
+                    width: parent.width - 16px;
+                    height: parent.height;
+                    text <=> root.inline-edit-text;
+                    color: StudioTheme.text-primary;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                    single-line: true;
+                    init => { self.focus(); }
+                    accepted => {
+                        root.inline-edit-committed(root.inline-edit-node-id, self.text);
+                        root.inline-edit-active = false;
+                    }
+                }
+            }
+        }
+
+        
+        if root.slots-mode && root.slot-action-popover-visible : Rectangle {
+            x: (root.slot-popover-x * root.zoom-scale + 8.0) * 1px;
+            y: (root.slot-popover-y * root.zoom-scale) * 1px;
+            width: 186px;
+            height: 32px + root.slot-available-actions.length * 24px;
+            border-radius: 6px;
+            background: StudioTheme.bg-panel;
+            border-width: 1.5px;
+            border-color: #3B82F6;
+            drop-shadow-blur: 12px;
+            drop-shadow-color: #00000099;
+
+            TouchArea {}
+
+            VerticalLayout {
+                padding: 6px;
+                spacing: 4px;
+
+                Text {
+                    text: "Select Action:";
+                    color: StudioTheme.text-secondary;
+                    font-size: 10px;
+                    font-weight: 700;
+                }
+
+                for act in root.slot-available-actions : Rectangle {
+                    height: 22px;
+                    border-radius: 3px;
+                    background: act-t.has-hover ? #3B82F633 : StudioTheme.bg-surface;
+                    border-width: 1px;
+                    border-color: act-t.has-hover ? #3B82F6 : StudioTheme.border-hairline;
+
+                    Text {
+                        x: 8px;
+                        text: act;
+                        color: StudioTheme.text-primary;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                    }
+                    act-t := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.slot-action-picked(act); }
+                    }
+                }
+            }
+        }
+
+        
+        if root.slots-mode && root.slot-popover-visible : Rectangle {
+            x: (root.slot-popover-x * root.zoom-scale + 8.0) * 1px;
+            y: (root.slot-popover-y * root.zoom-scale) * 1px;
+            width: 186px;
+            height: 32px + root.slot-target-modes.length * 24px;
+            border-radius: 6px;
+            background: StudioTheme.bg-panel;
+            border-width: 1.5px;
+            border-color: #10B981;
+            drop-shadow-blur: 12px;
+            drop-shadow-color: #00000099;
+
+            TouchArea {}
+
+            VerticalLayout {
+                padding: 6px;
+                spacing: 4px;
+
+                Text {
+                    text: "Assign Target State:";
+                    color: StudioTheme.text-secondary;
+                    font-size: 10px;
+                    font-weight: 700;
+                }
+
+                for mname in root.slot-target-modes : Rectangle {
+                    height: 22px;
+                    border-radius: 3px;
+                    background: root.slot-selected-mode == mname ? #10B98133 :
+                                mode-t.has-hover ? StudioTheme.bg-hover : StudioTheme.bg-surface;
+                    border-width: 1px;
+                    border-color: root.slot-selected-mode == mname ? #10B981 : StudioTheme.border-hairline;
+
+                    Text {
+                        x: 8px;
+                        text: mname;
+                        color: StudioTheme.text-primary;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                    }
+                    mode-t := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.slot-selected-mode = mname;
+                            root.slot-mode-picked(mname);
+                        }
+                    }
+                }
+            }
+        }
+
+        
+        resize-handle := Rectangle {
+            visible: !root.slots-mode;
+            x: parent.width - 6px;
+            y: parent.height - 6px;
+            width: 12px;
+            height: 12px;
+            border-radius: 2px;
+            background: resize-touch.has-hover || resize-touch.pressed ? #3B82F6 : StudioTheme.selection-handle;
+            border-width: 1px;
+            border-color: StudioTheme.selection-border;
+
+            resize-touch := TouchArea {
+                mouse-cursor: nwse-resize;
+                pointer-event(ev) => {
+                    let dx = Math.round((self.mouse-x - self.pressed-x) / 1px / root.zoom-scale);
+                    let dy = Math.round((self.mouse-y - self.pressed-y) / 1px / root.zoom-scale);
+                    let raw-w = max(160, Math.round(root.drag-artboard-w) + dx);
+                    let raw-h = max(120, Math.round(root.drag-artboard-h) + dy);
+                    let snap-w = root.snap-to-grid ? Math.round(raw-w / 8.0) * 8 : raw-w;
+                    let snap-h = root.snap-to-grid ? Math.round(raw-h / 8.0) * 8 : raw-h;
+                    if (ev.kind == PointerEventKind.down) {
+                        root.is-resizing-artboard = true;
+                        root.drag-artboard-w = root.artboard-width;
+                        root.drag-artboard-h = root.artboard-height;
+                        root.artboard-preview-w = Math.round(root.artboard-width);
+                        root.artboard-preview-h = Math.round(root.artboard-height);
+                    } else if (ev.kind == PointerEventKind.move && self.pressed) {
+                        root.artboard-preview-w = max(160, snap-w);
+                        root.artboard-preview-h = max(120, snap-h);
+                    } else if (ev.kind == PointerEventKind.up) {
+                        root.is-resizing-artboard = false;
+                        root.viewport-resized(max(160, snap-w), max(120, snap-h));
+                    }
+                }
+            }
+        }
+    }
+
+
+    
+    if root.slots-mode : Image {
+        x: 12px;
+        y: 12px;
+        width: 16px;
+        height: 16px;
+        source: @image-url("../../assets/icons/lock.svg");
+        colorize: StudioTheme.text-secondary;
+    }
+
+    
+    Rectangle {
+        x: 12px;
+        y: parent.height - self.height - 12px;
+        width: zoom-row.preferred-width + 12px;
+        height: 24px;
+        border-radius: 4px;
+        background: StudioTheme.bg-surface;
+        border-width: 1px;
+        border-color: StudioTheme.border-hairline;
+
+        zoom-row := HorizontalLayout {
+            padding-left: 6px;
+            padding-right: 6px;
+            spacing: 6px;
+            alignment: center;
+
+            Rectangle {
+                width: 18px;
+                height: 18px;
+                y: 3px;
+                border-radius: 3px;
+                background: zout-t.has-hover ? StudioTheme.bg-hover : transparent;
+                Text { text: "-"; color: StudioTheme.text-primary; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                zout-t := TouchArea { clicked => { root.zoom-out-requested(); } }
+            }
+            Rectangle {
+                width: zlbl.preferred-width + 6px;
+                height: 18px;
+                y: 3px;
+                border-radius: 3px;
+                background: zrst-t.has-hover ? StudioTheme.bg-hover : transparent;
+                zlbl := Text { text: root.zoom-percent + "%"; color: StudioTheme.text-secondary; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
+                zrst-t := TouchArea { clicked => { root.zoom-reset-requested(); } }
+            }
+            Rectangle {
+                width: 18px;
+                height: 18px;
+                y: 3px;
+                border-radius: 3px;
+                background: zin-t.has-hover ? StudioTheme.bg-hover : transparent;
+                Text { text: "+"; color: StudioTheme.text-primary; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                zin-t := TouchArea { clicked => { root.zoom-in-requested(); } }
+            }
+        }
+    }
+
+    
+    if root.has-preview && root.has-compile-error : Rectangle {
+        x: parent.width - self.width - 12px;
+        y: parent.height - self.height - 12px;
+        width: err-txt.preferred-width + 16px;
+        height: 22px;
+        border-radius: 4px;
+        background: StudioTheme.bg-surface;
+        border-width: 1px;
+        border-color: StudioTheme.status-warn;
+
+        err-txt := Text {
+            text: "Compile error - showing last valid preview";
+            color: StudioTheme.status-warn;
+            font-size: 10px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}

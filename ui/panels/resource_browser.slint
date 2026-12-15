@@ -1,0 +1,188 @@
+import { LineEdit, ListView } from "std-widgets.slint";
+import { StudioTheme } from "../theme/tokens.slint";
+
+export struct AssetItem {
+    name: string,
+    relative-path: string,
+    kind: string,
+    is-header: bool,
+    expanded: bool,
+    prefix: string,
+    thumbnail: image,
+}
+
+export component ResourceBrowser inherits Rectangle {
+    in property <[AssetItem]> assets: [];
+    in-out property <string> filter-text: "";
+    callback asset-selected(string);
+    callback prefix-toggled(string);
+    callback filter-changed(string);
+    callback edit-resources-requested();
+    callback refresh-requested();
+
+    background: StudioTheme.bg-panel;
+
+    VerticalLayout {
+        spacing: 0px;
+
+        
+        Rectangle {
+            height: 28px;
+            background: StudioTheme.bg-surface;
+
+            HorizontalLayout {
+                padding: 3px;
+                spacing: 4px;
+
+                LineEdit {
+                    horizontal-stretch: 1;
+                    height: 22px;
+                    font-size: 10px;
+                    placeholder-text: "Filter resources...";
+                    text <=> root.filter-text;
+                    edited(val) => { root.filter-changed(val); }
+                }
+
+                Rectangle {
+                    width: 44px;
+                    height: 22px;
+                    border-radius: 3px;
+                    background: edit-t.has-hover ? StudioTheme.bg-priority-hover : StudioTheme.bg-priority;
+                    border-width: 1px;
+                    border-color: StudioTheme.border-hairline;
+
+                    Text {
+                        text: "Edit...";
+                        color: StudioTheme.text-primary;
+                        font-size: 10px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    edit-t := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.edit-resources-requested(); }
+                    }
+                }
+
+                Rectangle {
+                    width: 24px;
+                    height: 22px;
+                    border-radius: 3px;
+                    background: ref-t.has-hover ? StudioTheme.bg-hover : StudioTheme.bg-panel;
+                    border-width: 1px;
+                    border-color: StudioTheme.border-hairline;
+
+                    Text {
+                        text: "↻";
+                        color: StudioTheme.text-primary;
+                        font-size: 12px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    ref-t := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.refresh-requested(); }
+                    }
+                }
+            }
+
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                width: 100%;
+                background: StudioTheme.border-hairline;
+            }
+        }
+
+        if root.assets.length == 0 : Text {
+            vertical-stretch: 1;
+            text: "No resources yet. Click Edit... to add icons or images.";
+            color: StudioTheme.text-secondary;
+            font-size: 11px;
+            wrap: word-wrap;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        if root.assets.length > 0 : ListView {
+            vertical-stretch: 1;
+
+            for item in root.assets : Rectangle {
+                height: item.is-header ? 22px : 26px;
+                background: item.is-header ? StudioTheme.bg-surface : (row-touch.has-hover ? StudioTheme.bg-hover : transparent);
+
+                if item.is-header : HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 6px;
+                    spacing: 6px;
+
+                    Text {
+                        text: item.expanded ? "▼" : "▶";
+                        color: StudioTheme.text-secondary;
+                        font-size: 9px;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: item.name;
+                        color: StudioTheme.text-secondary;
+                        font-size: 10px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                }
+
+                if !item.is-header : HorizontalLayout {
+                    padding-left: 18px;
+                    padding-right: 8px;
+                    spacing: 6px;
+
+                    Rectangle {
+                        width: 18px;
+                        height: 18px;
+                        y: 4px;
+                        border-radius: 2px;
+                        background: StudioTheme.bg-surface;
+                        border-width: 1px;
+                        border-color: StudioTheme.border-hairline;
+
+                        Image {
+                            width: 14px;
+                            height: 14px;
+                            x: 2px;
+                            y: 2px;
+                            source: item.thumbnail;
+                            image-fit: contain;
+                        }
+                    }
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: item.name;
+                        color: StudioTheme.text-primary;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    Text {
+                        text: item.kind;
+                        color: StudioTheme.text-muted;
+                        font-size: 9px;
+                        vertical-alignment: center;
+                    }
+                }
+
+                row-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        if (item.is-header) {
+                            root.prefix-toggled(item.prefix);
+                        } else {
+                            root.asset-selected(item.relative-path);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

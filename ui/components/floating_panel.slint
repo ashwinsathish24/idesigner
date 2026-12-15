@@ -1,0 +1,122 @@
+import { StudioTheme } from "../theme/tokens.slint";
+import { IconButton } from "icon_button.slint";
+import { PanelSlotContent } from "panel_slot.slint";
+import { WidgetEntry } from "../panels/widget_box.slint";
+import { AssetItem } from "../panels/resource_browser.slint";
+import { TreeNodeItem } from "../panels/object_inspector.slint";
+import { PropertyRow } from "../panels/property_editor.slint";
+import { DiagnosticItem } from "../panels/diagnostics_panel.slint";
+
+export component FloatingPanel inherits Window {
+    in property <string> panel-title: "WIDGET BOX";
+    in property <[WidgetEntry]> widget-box-items: [];
+    in property <[AssetItem]> asset-items: [];
+    in property <[TreeNodeItem]> inspector-nodes: [];
+    in property <[PropertyRow]> property-rows: [];
+    in-out property <string> source-code: "";
+    in property <[DiagnosticItem]> diagnostic-items: [];
+
+    callback dock-back();
+    callback move-window(float, float);
+    callback drag-released();
+    callback widget-search-changed(string);
+    callback widget-activated(string);
+    callback asset-selected(string);
+    callback node-selected(int);
+    callback property-edited(string, string);
+    callback source-edited(string);
+
+    title: root.panel-title;
+    no-frame: true;
+    preferred-width: 320px;
+    preferred-height: 440px;
+    min-width: 220px;
+    min-height: 200px;
+    background: transparent;
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: StudioTheme.bg-panel;
+        border-radius: StudioTheme.radius-md;
+        border-width: 1px;
+        border-color: StudioTheme.border-hairline;
+        clip: true;
+
+        VerticalLayout {
+            spacing: 0px;
+
+            
+            Rectangle {
+                height: 26px;
+                vertical-stretch: 0;
+                background: StudioTheme.bg-menubar;
+
+                drag-header := TouchArea {
+                    mouse-cursor: self.pressed ? grabbing : grab;
+                    moved => {
+                        if (self.pressed) {
+                            root.move-window((self.mouse-x - self.pressed-x) / 1px, (self.mouse-y - self.pressed-y) / 1px);
+                        }
+                    }
+                    pointer-event(ev) => {
+                        if (ev.kind == PointerEventKind.up) {
+                            root.drag-released();
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    padding-left: StudioTheme.spacing-sm;
+                    padding-right: 6px;
+                    alignment: space-between;
+
+                    Text {
+                        text: root.panel-title;
+                        color: StudioTheme.text-secondary;
+                        font-size: 10px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+
+                    IconButton {
+                        y: 1px;
+                        has-icon: true;
+                        icon: @image-url("../../assets/icons/dock-back.svg");
+                        clicked => { root.dock-back(); }
+                    }
+                }
+
+                Rectangle {
+                    y: parent.height - 1px;
+                    height: 1px;
+                    width: 100%;
+                    background: StudioTheme.border-hairline;
+                }
+            }
+
+            
+            Rectangle {
+                vertical-stretch: 1;
+                min-height: 0px;
+                background: StudioTheme.bg-panel;
+
+                PanelSlotContent {
+                    panel-id: root.panel-title;
+                    widget-box-items: root.widget-box-items;
+                    asset-items: root.asset-items;
+                    inspector-nodes: root.inspector-nodes;
+                    property-rows: root.property-rows;
+                    source-code <=> root.source-code;
+                    diagnostic-items: root.diagnostic-items;
+                    widget-search-changed(q) => { root.widget-search-changed(q); }
+                    widget-activated(n) => { root.widget-activated(n); }
+                    asset-selected(p) => { root.asset-selected(p); }
+                    node-selected(id) => { root.node-selected(id); }
+                    property-edited(k, v) => { root.property-edited(k, v); }
+                    source-edited(s) => { root.source-edited(s); }
+                }
+            }
+        }
+    }
+}

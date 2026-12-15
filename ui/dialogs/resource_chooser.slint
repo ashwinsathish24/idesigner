@@ -1,0 +1,317 @@
+import { LineEdit, ListView } from "std-widgets.slint";
+import { StudioTheme } from "../theme/tokens.slint";
+import { AssetItem } from "../panels/resource_browser.slint";
+
+export component ResourceChooserDialog inherits Rectangle {
+    in property <string> target-property: "icon";
+    in property <bool> edit-mode: false;
+    in property <[AssetItem]> assets: [];
+    in-out property <string> selected-path: "";
+    in-out property <string> active-prefix: "/";
+    in-out property <string> new-prefix-text: "/icons";
+    in-out property <string> search-text: "";
+
+    callback close-requested();
+    callback resource-confirmed(string);
+    callback add-prefix-requested(string);
+    callback add-files-requested(string);
+    callback remove-resource-requested(string);
+    callback search-changed(string);
+
+    background: #00000088;
+
+    TouchArea {
+        clicked => { root.close-requested(); }
+    }
+
+    Rectangle {
+        width: 660px;
+        height: 440px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: StudioTheme.bg-panel;
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: StudioTheme.border-hairline;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000099;
+
+        TouchArea {}
+
+        VerticalLayout {
+            spacing: 0px;
+
+            
+            Rectangle {
+                height: 36px;
+                background: StudioTheme.bg-surface;
+
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    alignment: space-between;
+
+                    Text {
+                        text: root.edit-mode ? "Edit Resources (resources.qrc)" : ("Choose Resource — " + root.target-property);
+                        color: StudioTheme.text-primary;
+                        font-size: 12px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+
+                    Image {
+                        width: 14px;
+                        height: 14px;
+                        source: @image-url("../../assets/icons/x.svg");
+                        colorize: StudioTheme.text-secondary;
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.close-requested(); }
+                        }
+                    }
+                }
+            }
+
+            
+            Rectangle {
+                height: 34px;
+                background: StudioTheme.bg-menubar;
+
+                HorizontalLayout {
+                    padding: 5px;
+                    spacing: 6px;
+
+                    LineEdit {
+                        width: 120px;
+                        height: 24px;
+                        font-size: 11px;
+                        text <=> root.new-prefix-text;
+                        placeholder-text: "/icons";
+                    }
+
+                    Rectangle {
+                        width: 72px;
+                        height: 24px;
+                        border-radius: 3px;
+                        background: pfx-t.has-hover ? StudioTheme.bg-priority-hover : StudioTheme.bg-priority;
+                        border-width: 1px;
+                        border-color: StudioTheme.border-hairline;
+                        HorizontalLayout {
+                            padding-left: 6px; padding-right: 6px; spacing: 4px;
+                            Image { width: 12px; height: 12px; y: 6px; source: @image-url("../../assets/icons/plus.svg"); colorize: StudioTheme.text-primary; }
+                            Text { text: "Prefix"; color: StudioTheme.text-primary; font-size: 10px; vertical-alignment: center; }
+                        }
+                        pfx-t := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.add-prefix-requested(root.new-prefix-text); }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 78px;
+                        height: 24px;
+                        border-radius: 3px;
+                        background: addf-t.has-hover ? #2563EB : #3B82F6;
+                        HorizontalLayout {
+                            padding-left: 6px; padding-right: 6px; spacing: 4px;
+                            Image { width: 12px; height: 12px; y: 6px; source: @image-url("../../assets/icons/plus.svg"); colorize: #FFFFFF; }
+                            Text { text: "Add Files"; color: #FFFFFF; font-size: 10px; font-weight: 600; vertical-alignment: center; }
+                        }
+                        addf-t := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.add-files-requested(root.active-prefix); }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 68px;
+                        height: 24px;
+                        border-radius: 3px;
+                        background: rem-t.has-hover ? StudioTheme.bg-hover : StudioTheme.bg-surface;
+                        border-width: 1px;
+                        border-color: StudioTheme.border-hairline;
+                        Text { text: "Remove"; color: StudioTheme.text-secondary; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
+                        rem-t := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                if (root.selected-path != "") {
+                                    root.remove-resource-requested(root.selected-path);
+                                    root.selected-path = "";
+                                }
+                            }
+                        }
+                    }
+
+                    LineEdit {
+                        horizontal-stretch: 1;
+                        height: 24px;
+                        font-size: 11px;
+                        placeholder-text: "Filter icons & images...";
+                        text <=> root.search-text;
+                        edited(val) => { root.search-changed(val); }
+                    }
+                }
+            }
+
+            
+            HorizontalLayout {
+                vertical-stretch: 1;
+                spacing: 0px;
+
+                
+                Rectangle {
+                    width: 190px;
+                    background: StudioTheme.bg-canvas;
+
+                    ListView {
+                        for item in root.assets : Rectangle {
+                            height: item.is-header ? 26px : 0px;
+                            visible: item.is-header;
+                            background: root.active-prefix == item.prefix ? StudioTheme.bg-active : (pt-t.has-hover ? StudioTheme.bg-hover : transparent);
+
+                            if item.is-header : Text {
+                                x: 10px;
+                                text: item.prefix;
+                                color: root.active-prefix == item.prefix ? StudioTheme.text-primary : StudioTheme.text-secondary;
+                                font-size: 11px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                            pt-t := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.active-prefix = item.prefix; }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle { width: 1px; background: StudioTheme.border-hairline; }
+
+                
+                ListView {
+                    horizontal-stretch: 1;
+
+                    for item in root.assets : Rectangle {
+                        property <bool> show-row: !item.is-header && (root.active-prefix == "/" || item.prefix == root.active-prefix || root.search-text != "");
+                        height: show-row ? 32px : 0px;
+                        visible: show-row;
+                        background: root.selected-path == item.relative-path ? #3B82F633 : (it-t.has-hover ? StudioTheme.bg-hover : transparent);
+
+                        if show-row : HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 8px;
+
+                            Rectangle {
+                                width: 24px;
+                                height: 24px;
+                                y: 4px;
+                                border-radius: 3px;
+                                background: StudioTheme.bg-surface;
+                                Image {
+                                    width: 20px;
+                                    height: 20px;
+                                    x: 2px;
+                                    y: 2px;
+                                    source: item.thumbnail;
+                                    image-fit: contain;
+                                }
+                            }
+
+                            Text {
+                                horizontal-stretch: 1;
+                                text: item.name + "  (" + item.relative-path + ")";
+                                color: StudioTheme.text-primary;
+                                font-size: 11px;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+
+                        it-t := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.selected-path = item.relative-path; }
+                            double-clicked => {
+                                root.selected-path = item.relative-path;
+                                if (!root.edit-mode) {
+                                    root.resource-confirmed(item.relative-path);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            
+            Rectangle {
+                height: 44px;
+                background: StudioTheme.bg-surface;
+
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    alignment: space-between;
+
+                    Text {
+                        text: root.selected-path == "" ? "Select a resource file" : ("@image-url(\"" + root.selected-path + "\")");
+                        color: StudioTheme.text-secondary;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        padding-top: 9px;
+                        padding-bottom: 9px;
+
+                        if !root.edit-mode : Rectangle {
+                            width: 72px;
+                            height: 26px;
+                            border-radius: 3px;
+                            background: clr-t.has-hover ? StudioTheme.bg-hover : StudioTheme.bg-panel;
+                            border-width: 1px;
+                            border-color: StudioTheme.border-hairline;
+                            Text { text: "Clear"; color: StudioTheme.text-secondary; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
+                            clr-t := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.resource-confirmed(""); }
+                            }
+                        }
+
+                        Rectangle {
+                            width: 72px;
+                            height: 26px;
+                            border-radius: 3px;
+                            background: can-t.has-hover ? StudioTheme.bg-hover : StudioTheme.bg-panel;
+                            border-width: 1px;
+                            border-color: StudioTheme.border-hairline;
+                            Text { text: "Cancel"; color: StudioTheme.text-primary; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
+                            can-t := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.close-requested(); }
+                            }
+                        }
+
+                        Rectangle {
+                            width: 72px;
+                            height: 26px;
+                            border-radius: 3px;
+                            background: ok-t.has-hover ? #2563EB : #3B82F6;
+                            Text { text: "OK"; color: #FFFFFF; font-size: 11px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                            ok-t := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    if (root.edit-mode) {
+                                        root.close-requested();
+                                    } else {
+                                        root.resource-confirmed(root.selected-path);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

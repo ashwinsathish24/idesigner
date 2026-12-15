@@ -1,0 +1,106 @@
+import { StudioTheme } from "../theme/tokens.slint";
+import { WidgetBox, WidgetEntry } from "../panels/widget_box.slint";
+import { ResourceBrowser, AssetItem } from "../panels/resource_browser.slint";
+import { ObjectInspector, TreeNodeItem } from "../panels/object_inspector.slint";
+import { PropertyEditor, PropertyRow } from "../panels/property_editor.slint";
+import { CodeEditor } from "../panels/code_editor.slint";
+import { DiagnosticsPanel, DiagnosticItem } from "../panels/diagnostics_panel.slint";
+import { SlotsStatesPanel, SlotConnectionRow } from "../panels/slots_states_panel.slint";
+
+export component PanelSlotContent inherits Rectangle {
+    in property <string> panel-id: "";
+    in property <bool> design-locked: false;
+    in property <[WidgetEntry]> widget-box-items: [];
+    in property <[AssetItem]> asset-items: [];
+    in property <[TreeNodeItem]> inspector-nodes: [];
+    in property <[PropertyRow]> property-rows: [];
+    in property <[string]> object-modes: [];
+    in-out property <string> active-mode: "Default";
+    in-out property <string> source-code: "";
+    in property <[DiagnosticItem]> diagnostic-items: [];
+    in property <[SlotConnectionRow]> slot-connections: [];
+    in property <string> slot-selected-label: "";
+
+    callback widget-search-changed(string);
+    callback widget-activated(string);
+    callback widget-drag-started(string);
+    callback widget-drag-moved(string, length, length);
+    callback widget-drag-released(string, length, length, bool);
+    callback widget-drag-ended();
+    callback asset-selected(string);
+    callback resource-prefix-toggled(string);
+    callback resource-filter-changed(string);
+    callback edit-resources-requested();
+    callback refresh-resources-requested();
+    callback node-selected(int);
+    callback node-renamed(int, string);
+    callback node-toggle-expand(int);
+    callback node-reordered(int, int, int);
+    callback property-edited(string, string);
+    callback add-object-mode(string);
+    callback delete-object-mode(string);
+    callback object-mode-selected(string);
+    callback add-touch-area();
+    callback open-menubar-builder();
+    callback open-resource-chooser(string);
+    callback source-edited(string);
+
+    if root.panel-id == "WIDGET BOX" : WidgetBox {
+        items: root.widget-box-items;
+        search-changed(q) => { root.widget-search-changed(q); }
+        widget-activated(n) => { root.widget-activated(n); }
+        widget-drag-started(n) => { root.widget-drag-started(n); }
+        widget-drag-moved(n, wx, wy) => { root.widget-drag-moved(n, wx, wy); }
+        widget-drag-released(n, wx, wy, ctrl) => { root.widget-drag-released(n, wx, wy, ctrl); }
+        widget-drag-ended => { root.widget-drag-ended(); }
+    }
+
+    if root.panel-id == "RESOURCE BROWSER" : ResourceBrowser {
+        assets: root.asset-items;
+        asset-selected(p) => { root.asset-selected(p); }
+        prefix-toggled(pfx) => { root.resource-prefix-toggled(pfx); }
+        filter-changed(q) => { root.resource-filter-changed(q); }
+        edit-resources-requested => { root.edit-resources-requested(); }
+        refresh-requested => { root.refresh-resources-requested(); }
+    }
+
+    if root.panel-id == "OBJECT INSPECTOR" : ObjectInspector {
+        design-locked: root.design-locked;
+        nodes: root.inspector-nodes;
+        node-selected(id) => { root.node-selected(id); }
+        node-renamed(id, name) => { root.node-renamed(id, name); }
+        node-toggle-expand(id) => { root.node-toggle-expand(id); }
+        node-reordered(d, t, m) => { root.node-reordered(d, t, m); }
+    }
+
+    if root.panel-id == "PROPERTY EDITOR" : PropertyEditor {
+        read-only-lock: root.design-locked;
+        rows: root.property-rows;
+        object-modes: root.object-modes;
+        active-mode <=> root.active-mode;
+        property-edited(name, val) => { root.property-edited(name, val); }
+        add-object-mode(name) => { root.add-object-mode(name); }
+        delete-object-mode(name) => { root.delete-object-mode(name); }
+        object-mode-selected(name) => { root.object-mode-selected(name); }
+        add-touch-area => { root.add-touch-area(); }
+        open-menubar-builder => { root.open-menubar-builder(); }
+        open-resource-chooser(p) => { root.open-resource-chooser(p); }
+    }
+
+    if root.panel-id == "CODE EDITOR" : CodeEditor {
+        source-text <=> root.source-code;
+        source-edited(s) => { root.source-edited(s); }
+    }
+
+    if root.panel-id == "SLOTS & STATES" : SlotsStatesPanel {
+        connections: root.slot-connections;
+        selected-label: root.slot-selected-label;
+    }
+
+    if root.panel-id == "DIAGNOSTICS" : DiagnosticsPanel {
+        diagnostics: root.diagnostic-items;
+    }
+
+    
+    if root.design-locked && root.panel-id != "SLOTS & STATES" && root.panel-id != "OBJECT INSPECTOR" && root.panel-id != "DIAGNOSTICS" : TouchArea {}
+}

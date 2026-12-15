@@ -1,0 +1,141 @@
+import { ListView } from "std-widgets.slint";
+import { StudioTheme } from "../theme/tokens.slint";
+
+export struct SlotConnectionRow {
+    source-id: string,
+    action: string,
+    target-state: string,
+}
+
+export component SlotsStatesPanel inherits Rectangle {
+    in property <[SlotConnectionRow]> connections: [];
+    in property <string> selected-label: "";
+
+    background: StudioTheme.bg-panel;
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: 6px;
+
+        Text {
+            text: root.selected-label != "" ? "Slots & States — " + root.selected-label : "Slots & States";
+            color: StudioTheme.text-secondary;
+            font-size: 10px;
+            font-weight: 700;
+        }
+
+        if root.connections.length == 0 : Text {
+            text: "No slot connections yet. Switch to Slots & States Mode in the toolbar, click an object, pick an action, then click a target state object.";
+            color: StudioTheme.text-muted;
+            font-size: 11px;
+            wrap: word-wrap;
+        }
+
+        ListView {
+            vertical-stretch: 1;
+            horizontal-stretch: 1;
+
+            for conn in root.connections : Rectangle {
+                height: 34px;
+                horizontal-stretch: 1;
+                background: transparent;
+
+                
+                HorizontalLayout {
+                    spacing: 6px;
+                    padding-top: 4px;
+                    padding-bottom: 4px;
+                    horizontal-stretch: 1;
+
+                    
+                    Rectangle {
+                        height: 26px;
+                        horizontal-stretch: 1;
+                        border-radius: 6px;
+                        background: StudioTheme.bg-surface;
+                        border-width: 1px;
+                        border-color: StudioTheme.border-hairline;
+
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            Text {
+                                text: conn.source-id;
+                                color: StudioTheme.text-primary;
+                                font-size: 10px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: "→";
+                        color: StudioTheme.text-muted;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                        horizontal-stretch: 0;
+                    }
+
+                    
+                    Rectangle {
+                        height: 26px;
+                        horizontal-stretch: 1;
+                        border-radius: 6px;
+                        background: #3B82F626;
+                        border-width: 1px;
+                        border-color: #3B82F6;
+
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            Text {
+                                text: conn.action;
+                                color: StudioTheme.text-primary;
+                                font-size: 10px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: "→";
+                        color: StudioTheme.text-muted;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                        horizontal-stretch: 0;
+                    }
+
+                    
+                    Rectangle {
+                        height: 26px;
+                        horizontal-stretch: 1;
+                        border-radius: 6px;
+                        background: #10B98126;
+                        border-width: 1px;
+                        border-color: #10B981;
+
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            Text {
+                                text: conn.target-state;
+                                color: StudioTheme.text-primary;
+                                font-size: 10px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
